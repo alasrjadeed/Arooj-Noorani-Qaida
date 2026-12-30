@@ -2,7 +2,9 @@ package com.arooj.nooraniqaida;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.AssetManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -106,7 +108,7 @@ public class MainActivity extends Activity {
 
         setContentView(webView);
 
-        String edition = getString(R.string.app_edition);
+        String edition = resolveEdition(getString(R.string.app_edition), this);
         String startUrl = "https://" + APP_HOST + "/index.html?edition=" + edition;
         webView.loadUrl(startUrl);
 
@@ -115,6 +117,15 @@ public class MainActivity extends Activity {
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             );
         }
+    }
+
+    private static String resolveEdition(String edition, Context context) {
+        if (!"universal".equals(edition)) return edition;
+        if (context.getPackageManager().hasSystemFeature("android.software.leanback")) {
+            return "tv";
+        }
+        Configuration config = context.getResources().getConfiguration();
+        return config.smallestScreenWidthDp >= 600 ? "tablet" : "phone";
     }
 
     @Override
