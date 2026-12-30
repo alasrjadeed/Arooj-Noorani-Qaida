@@ -1,33 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  Award,
-  BookOpen,
-  CheckCircle2,
-  Download,
-  Lock,
-  Pause,
-  Play,
-  Repeat,
-  SkipBack,
-  SkipForward,
-  Unlock,
-  Volume2,
-  WifiOff,
-} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, Award, BookOpen, CheckCircle2, Lock, Unlock } from 'lucide-react';
 import { HIFZ_SURAH_NUMBERS, TAJWEED_MASTERY_RULES, WAQF_SIGNS } from '../data/advanceData';
-import { QARI_RECITERS, type QariReciterId } from '../data/qariAudio';
+import { DEFAULT_UR_EDITION } from '../data/islamicSettings';
 import { SURAH_CATALOG } from '../data/surahCatalog';
-import type { CachedSurahData, ChildProfile, DisplaySettings, ParentalSettings } from '../types';
-import { getWorldLanguageOption } from '../data/islamicSettings';
+import type { DisplaySettings, ParentalSettings, UrduTranslationId, ChildProfile } from '../types';
 import { getAdvanceUnlockStatus } from '../utils/advanceUnlock';
 import { getResumeTarget } from '../utils/storage';
-import { getCachedSurahNumbers, loadSurahOfflineFirst } from '../utils/surahCache';
-import {
-  preloadQariUrlsOffline,
-  speakDirectAyah,
-  stopSpeaking,
-} from '../utils/voiceEngine';
+import { QuranAudioPlayer } from './QuranAudioPlayer';
 
 interface AdvanceLevelViewProps {
   profile: ChildProfile;
@@ -35,6 +14,7 @@ interface AdvanceLevelViewProps {
   display: DisplaySettings;
   isOnline: boolean;
   onUpdateParental: (next: ParentalSettings) => void;
+  onUpdateDisplay: (next: DisplaySettings) => void;
   onUpdateAdvanceBookmark: (surahNumber: number, ayahNumber: number) => void;
   onToggleHifzStatus: (surahNumber: number, status: 'none' | 'learning' | 'memorized') => void;
   onOpenLesson: (lessonId: number, tileId?: string) => void;
@@ -47,8 +27,7 @@ export const AdvanceLevelView: React.FC<AdvanceLevelViewProps> = ({
   profile,
   parental,
   display,
-  isOnline,
-  onUpdateParental,
+  onUpdateDisplay,
   onUpdateAdvanceBookmark,
   onToggleHifzStatus,
   onOpenLesson,
@@ -64,201 +43,19 @@ export const AdvanceLevelView: React.FC<AdvanceLevelViewProps> = ({
   );
 
   const [tab, setTab] = useState<AdvanceTab>('audio');
-  const [selectedSurahNum, setSelectedSurahNum] = useState<number>(
-    profile.lastAdvanceSurah ?? 1
-  );
-  const [surahData, setSurahData] = useState<CachedSurahData | null>(null);
-  const [loadingSurah, setLoadingSurah] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [cachedNumbers, setCachedNumbers] = useState<number[]>([]);
-
-  // Continuous Qari Audio Player state
-  const [currentAyahIdx, setCurrentAyahIdx] = useState<number>(
-    Math.max(0, (profile.lastAdvanceAyah ?? 1) - 1)
-  );
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [repeatTarget, setRepeatTarget] = useState<1 | 3 | 5>(1);
-  const [repeatDone, setRepeatDone] = useState(0);
-  const [playerNote, setPlayerNote] = useState('');
-  const [cachingState, setCachingState] = useState<{
-    active: boolean;
-    done: number;
-    total: number;
-    msg: string;
-  }>({ active: false, done: 0, total: 0, msg: '' });
-
-  const playSessionRef = useRef(0);
-  const isPlayingRef = useRef(false);
-
-  const stopAudioSession = () => {
-    playSessionRef.current += 1;
-    isPlayingRef.current = false;
-    setIsPlaying(false);
-    setRepeatDone(0);
-    stopSpeaking();
-  };
-
-  useEffect(() => {
-    void getCachedSurahNumbers().then(setCachedNumbers);
-    return () => {
-      stopAudioSession();
-    };
-  }, []);
-
-  useEffect(() => {
-    setSelectedSurahNum(profile.lastAdvanceSurah ?? 1);
-    setCurrentAyahIdx(Math.max(0, (profile.lastAdvanceAyah ?? 1) - 1));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile.id]);
-
-  // Load selected Surah offline-first whenever unlocked & surah changes
-  useEffect(() => {
-    if (!status.isUnlocked) return;
-    let cancelled = false;
-    stopAudioSession();
-    setLoadingSurah(true);
-    setLoadError(null);
-    setCachingState({ active: false, done: 0, total: 0, msg: '' });
-
-    const extraLang = getWorldLanguageOption(display.worldLanguage);
-    void loadSurahOfflineFirst(selectedSurahNum, {
-      offlineOnly: parental.offlineOnlyAudio,
-      enEdition: display.englishTranslation,
-      urEdition: display.urduTranslation,
-      extraEdition: extraLang.editionId || undefined,
-    }).then((res) => {
-      if (cancelled) return;
-      setLoadingSurah(false);
-      if (res.ok && res.data) {
-        setSurahData(res.data);
-        const preferredIdx =
-          selectedSurahNum === profile.lastAdvanceSurah && profile.lastAdvanceAyah
-            ? Math.min(res.data.ayahs.length - 1, Math.max(0, profile.lastAdvanceAyah - 1))
-            : 0;
-        setCurrentAyahIdx(preferredIdx);
-        void getCachedSurahNumbers().then(setCachedNumbers);
-      } else {
-        setSurahData(null);
-        setLoadError(res.error ?? 'Could not load Surah audio text.');
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    status.isUnlocked,
-    selectedSurahNum,
-    parental.offlineOnlyAudio,
-    display.englishTranslation,
-    display.urduTranslation,
-    display.worldLanguage,
-  ]);
-
-  const startContinuousFrom = async (startIdx: number) => {
-    if (!surahData || surahData.ayahs.length === 0) return;
-    stopAudioSession();
-    const session = playSessionRef.current;
-    isPlayingRef.current = true;
-    setIsPlaying(true);
-
-    for (let idx = startIdx; idx < surahData.ayahs.length; idx++) {
-      if (playSessionRef.current !== session || !isPlayingRef.current) break;
-      const ayah = surahData.ayahs[idx];
-      setCurrentAyahIdx(idx);
-      onUpdateAdvanceBookmark(surahData.number, ayah.numberInSurah);
-
-      for (let r = 1; r <= repeatTarget; r++) {
-        if (playSessionRef.current !== session || !isPlayingRef.current) break;
-        setRepeatDone(r);
-        setPlayerNote(
-          `Reciting ${surahData.englishName} ${surahData.number}:${ayah.numberInSurah}${
-            repeatTarget > 1 ? ` (repeat ${r}/${repeatTarget})` : ''
-          }`
-        );
-
-        const res = await speakDirectAyah(
-          surahData.number,
-          ayah.numberInSurah,
-          ayah.textAr,
-          parental.reciter,
-          parental.speechRate,
-          { offlineOnly: parental.offlineOnlyAudio }
-        );
-        if (playSessionRef.current !== session || !isPlayingRef.current) break;
-        if (!res.ok) {
-          setPlayerNote(res.message ?? 'Audio unavailable offline for this ayah.');
-          isPlayingRef.current = false;
-          setIsPlaying(false);
-          return;
-        }
-        if (r < repeatTarget) {
-          await new Promise((done) => window.setTimeout(done, 450));
-        }
-      }
-    }
-
-    if (playSessionRef.current === session) {
-      isPlayingRef.current = false;
-      setIsPlaying(false);
-      setRepeatDone(0);
-      setPlayerNote(`Finished ${surahData.englishName}.`);
-    }
-  };
-
-  const handleTogglePlay = () => {
-    if (isPlaying) {
-      stopAudioSession();
-      setPlayerNote('Paused.');
-    } else {
-      void startContinuousFrom(currentAyahIdx);
-    }
-  };
-
-  const handleStepAyah = (delta: number) => {
-    if (!surahData) return;
-    const nextIdx = Math.max(0, Math.min(surahData.ayahs.length - 1, currentAyahIdx + delta));
-    setCurrentAyahIdx(nextIdx);
-    onUpdateAdvanceBookmark(surahData.number, surahData.ayahs[nextIdx].numberInSurah);
-    if (isPlaying) {
-      void startContinuousFrom(nextIdx);
-    }
-  };
-
-  const handleCacheSurahAudio = async () => {
-    if (!surahData || cachingState.active) return;
-    const urls = surahData.ayahs.map((a) => {
-      const key = `${String(surahData.number).padStart(3, '0')}${String(a.numberInSurah).padStart(3, '0')}`;
-      return `/api/qari?type=ayah&key=${key}&reciter=${parental.reciter}`;
-    });
-    setCachingState({
-      active: true,
-      done: 0,
-      total: urls.length,
-      msg: `Saving ${surahData.englishName} audio offline...`,
-    });
-    const res = await preloadQariUrlsOffline(urls, (done, total) => {
-      setCachingState({ active: true, done, total, msg: `Saving ${done}/${total} ayahs...` });
-    });
-    setCachingState({
-      active: false,
-      done: res.cached,
-      total: res.total,
-      msg: res.abortedEarly
-        ? `Stopped early on slow/offline Wi-Fi (${res.cached}/${res.total} saved).`
-        : `Saved ${res.cached}/${res.total} ayahs offline for ${surahData.englishName}.`,
-    });
-  };
+  const [jump, setJump] = useState(() => ({
+    surah: profile.lastAdvanceSurah ?? 1,
+    ayah: profile.lastAdvanceAyah ?? 1,
+    nonce: 0,
+  }));
 
   const hifzStats = useMemo(() => {
     const map = profile.hifzProgress ?? {};
     let memorized = 0;
-    let learning = 0;
     for (const num of HIFZ_SURAH_NUMBERS) {
       if (map[num] === 'memorized') memorized += 1;
-      else if (map[num] === 'learning') learning += 1;
     }
-    return { memorized, learning, total: HIFZ_SURAH_NUMBERS.length };
+    return { memorized, total: HIFZ_SURAH_NUMBERS.length };
   }, [profile.hifzProgress]);
 
   // LOCKED GATE: shown until Noorani Qaida reaches 100% completion (or parent enables Early Unlock)
@@ -328,8 +125,6 @@ export const AdvanceLevelView: React.FC<AdvanceLevelViewProps> = ({
     );
   }
 
-  const activeAyah = surahData?.ayahs[currentAyahIdx];
-
   return (
     <div className="space-y-8">
       {/* Unlocked Header */}
@@ -347,7 +142,7 @@ export const AdvanceLevelView: React.FC<AdvanceLevelViewProps> = ({
             Advance Quran Sanctuary
           </h1>
           <p className="text-sm text-[#5C5449] dark:text-[#B8AF9E]">
-            Continuous full-Quran Qari audio with Hifz repeat, Juz Amma tracker, and Tajweed mastery reference.
+            Complete 114-Surah Qari &amp; spoken-translation audio, 40+ translations, Tajweed mastery, and Juz Amma Hifz tracking.
           </p>
         </div>
 
@@ -375,236 +170,19 @@ export const AdvanceLevelView: React.FC<AdvanceLevelViewProps> = ({
         </div>
       </div>
 
-      {/* TAB 1: FULL QURAN AUDIO PLAYER (5 verified zero-key studio reciters) */}
+      {/* TAB 1: FULL QURAN AUDIO & TAJWEED PLAYER (MyDesk engine, Noorani theme) */}
       {tab === 'audio' && (
-        <div className="space-y-6">
-          {/* Player Controls Card */}
-          <div className="rounded-2xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-6 space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-              <label className="md:col-span-5 text-xs text-[#5C5449] dark:text-[#B8AF9E]">
-                Choose Surah (1–114)
-                <select
-                  value={selectedSurahNum}
-                  onChange={(e) => setSelectedSurahNum(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-[#DFD5C2] dark:border-[#322E27] bg-[#F5EFE2] dark:bg-[#141210] px-3 py-2 text-sm text-[#1C1A17] dark:text-[#F3EDE0]"
-                >
-                  {SURAH_CATALOG.map((s) => (
-                    <option key={s.number} value={s.number}>
-                      {s.number}. {s.englishName} ({s.ayahs} ayahs)
-                      {cachedNumbers.includes(s.number) ? ' · Offline' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="md:col-span-4 text-xs text-[#5C5449] dark:text-[#B8AF9E]">
-                Quran Reciter (5 real voices)
-                <select
-                  value={parental.reciter}
-                  onChange={(e) =>
-                    onUpdateParental({
-                      ...parental,
-                      reciter: e.target.value as QariReciterId,
-                    })
-                  }
-                  className="mt-1 w-full rounded-lg border border-[#DFD5C2] dark:border-[#322E27] bg-[#F5EFE2] dark:bg-[#141210] px-3 py-2 text-sm text-[#1C1A17] dark:text-[#F3EDE0]"
-                >
-                  {QARI_RECITERS.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} — {r.style}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="md:col-span-3 text-xs text-[#5C5449] dark:text-[#B8AF9E]">
-                Hifz Repeat per Ayah
-                <div className="mt-1 grid grid-cols-3 gap-1.5">
-                  {([1, 3, 5] as const).map((cnt) => (
-                    <button
-                      key={cnt}
-                      type="button"
-                      onClick={() => setRepeatTarget(cnt)}
-                      className={`inline-flex items-center justify-center gap-1 rounded-lg border py-2 text-xs font-medium cursor-pointer tabular-nums ${
-                        repeatTarget === cnt
-                          ? 'border-[#9E7428] bg-[#1C1A17] text-[#F5EFE2] dark:bg-[#F5EFE2] dark:text-[#1C1A17]'
-                          : 'border-[#DFD5C2] dark:border-[#322E27] text-[#1C1A17] dark:text-[#F3EDE0]'
-                      }`}
-                    >
-                      <Repeat className="h-3 w-3" aria-hidden="true" />
-                      <span>{cnt}×</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {loadingSurah && (
-              <p className="text-sm text-[#5C5449] dark:text-[#B8AF9E] py-6 text-center">
-                Loading Surah (with 7.5s timeout on slow Wi-Fi)...
-              </p>
-            )}
-
-            {!loadingSurah && loadError && (
-              <div className="rounded-xl border border-[#9E7428]/50 bg-[#ECE4D3]/60 dark:bg-[#26231E] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <p className="text-xs text-[#1C1A17] dark:text-[#F3EDE0] flex items-center gap-2">
-                  <WifiOff className="h-4 w-4 text-[#9E7428] shrink-0" aria-hidden="true" />
-                  <span>{loadError}</span>
-                </p>
-                {cachedNumbers.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSurahNum(cachedNumbers[0])}
-                    className="rounded-lg bg-[#1C1A17] dark:bg-[#F5EFE2] text-[#F5EFE2] dark:text-[#1C1A17] px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
-                  >
-                    Open Offline Surah {cachedNumbers[0]}
-                  </button>
-                )}
-              </div>
-            )}
-
-            {surahData && !loadingSurah && activeAyah && (
-              <div className="space-y-5 pt-2">
-                {/* Active Ayah Focus Display */}
-                <div className="rounded-xl border border-[#ECE4D3] dark:border-[#2A2620] bg-[#F5EFE2] dark:bg-[#141210] p-6 text-center space-y-3">
-                  <div className="flex items-center justify-between text-xs text-[#5C5449] dark:text-[#B8AF9E]">
-                    <span className="tabular-nums">
-                      {surahData.englishName} · Ayah {activeAyah.numberInSurah} of {surahData.numberOfAyahs}
-                    </span>
-                    <span className="font-arabic text-base text-[#9E7428] dark:text-[#D2AB5D]" dir="rtl">
-                      {surahData.nameAr}
-                    </span>
-                  </div>
-                  <p
-                    className="font-quran text-[#1C1A17] dark:text-[#F3EDE0] leading-loose"
-                    dir="rtl"
-                    style={{ fontSize: `${2.05 * Math.min(1.25, display.arabicScale)}rem` }}
-                  >
-                    {activeAyah.textAr}
-                  </p>
-                  {activeAyah.textUr && (
-                    <p className="font-urdu text-sm sm:text-base text-[#5C5449] dark:text-[#B8AF9E]" dir="rtl">
-                      {activeAyah.textUr}
-                    </p>
-                  )}
-                  {activeAyah.textEn && (
-                    <p className="text-sm text-[#5C5449] dark:text-[#B8AF9E] max-w-2xl mx-auto">
-                      {activeAyah.textEn}
-                    </p>
-                  )}
-                  {activeAyah.textExtra && (() => {
-                    const wl = getWorldLanguageOption(display.worldLanguage);
-                    return (
-                      <p
-                        dir={wl.rtl ? 'rtl' : 'ltr'}
-                        className="text-sm font-medium text-[#1F6B54] dark:text-[#57B593] max-w-2xl mx-auto"
-                      >
-                        {activeAyah.textExtra}
-                      </p>
-                    );
-                  })()}
-                </div>
-
-                {/* Transport Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={currentAyahIdx <= 0}
-                      onClick={() => handleStepAyah(-1)}
-                      aria-label="Previous ayah"
-                      className="rounded-lg border border-[#DFD5C2] dark:border-[#322E27] p-2.5 text-[#1C1A17] dark:text-[#F3EDE0] disabled:opacity-40 cursor-pointer"
-                    >
-                      <SkipBack className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleTogglePlay}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#1C1A17] text-[#F5EFE2] dark:bg-[#F5EFE2] dark:text-[#1C1A17] px-5 py-2.5 text-sm font-medium hover:bg-[#332E27] dark:hover:bg-[#E4DAC6] cursor-pointer"
-                    >
-                      {isPlaying ? (
-                        <>
-                          <Pause className="h-4 w-4" aria-hidden="true" />
-                          <span>
-                            Pause{repeatTarget > 1 && repeatDone > 0 ? ` (${repeatDone}/${repeatTarget})` : ''}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Play className="h-4 w-4" aria-hidden="true" />
-                          <span>Play From Ayah {activeAyah.numberInSurah}</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={currentAyahIdx >= surahData.ayahs.length - 1}
-                      onClick={() => handleStepAyah(1)}
-                      aria-label="Next ayah"
-                      className="rounded-lg border border-[#DFD5C2] dark:border-[#322E27] p-2.5 text-[#1C1A17] dark:text-[#F3EDE0] disabled:opacity-40 cursor-pointer"
-                    >
-                      <SkipForward className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={cachingState.active || parental.offlineOnlyAudio || !isOnline}
-                    onClick={() => void handleCacheSurahAudio()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#DFD5C2] dark:border-[#322E27] px-3.5 py-2 text-xs font-medium text-[#1C1A17] dark:text-[#F3EDE0] hover:border-[#9E7428] disabled:opacity-50 cursor-pointer whitespace-nowrap"
-                  >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      {cachingState.active
-                        ? `Saving ${cachingState.done}/${cachingState.total}`
-                        : 'Save Surah Audio Offline'}
-                    </span>
-                  </button>
-                </div>
-
-                {(playerNote || cachingState.msg) && (
-                  <p className="text-xs font-medium text-[#1F6B54] dark:text-[#57B593]">
-                    {cachingState.msg || playerNote}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Clickable Ayah Follow-Along List */}
-          {surahData && !loadingSurah && (
-            <div className="rounded-2xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] divide-y divide-[#ECE4D3] dark:divide-[#2A2620] max-h-[420px] overflow-y-auto">
-              {surahData.ayahs.map((ayah, idx) => {
-                const active = idx === currentAyahIdx;
-                return (
-                  <button
-                    key={ayah.numberInSurah}
-                    type="button"
-                    onClick={() => void startContinuousFrom(idx)}
-                    className={`w-full text-left p-4 flex items-start justify-between gap-4 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#ECE4D3]/75 dark:bg-[#26231E]'
-                        : 'hover:bg-[#F5EFE2]/60 dark:hover:bg-[#23201B]'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9E7428] dark:text-[#D2AB5D] tabular-nums shrink-0 pt-1">
-                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{ayah.numberInSurah}</span>
-                    </span>
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <p className="font-quran text-xl text-right text-[#1C1A17] dark:text-[#F3EDE0]" dir="rtl">
-                        {ayah.textAr}
-                      </p>
-                      <p className="text-xs text-[#5C5449] dark:text-[#B8AF9E] line-clamp-1">
-                        {ayah.textEn}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <QuranAudioPlayer
+          key={jump.nonce}
+          initialSurahNumber={jump.surah}
+          initialAyahNumber={jump.ayah}
+          urduTranslation={display.urduTranslation ?? DEFAULT_UR_EDITION}
+          offlineOnlyAudio={parental.offlineOnlyAudio}
+          onUpdateUrduTranslation={(id: UrduTranslationId) =>
+            onUpdateDisplay({ ...display, urduTranslation: id })
+          }
+          onUpdateAdvanceBookmark={onUpdateAdvanceBookmark}
+        />
       )}
 
       {/* TAB 2: JUZ AMMA HIFZ TRACKER */}
@@ -677,7 +255,7 @@ export const AdvanceLevelView: React.FC<AdvanceLevelViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedSurahNum(num);
+                      setJump({ surah: num, ayah: 1, nonce: Date.now() });
                       setTab('audio');
                     }}
                     className="w-full inline-flex items-center justify-center gap-1.5 pt-2 border-t border-[#ECE4D3] dark:border-[#2A2620] text-xs font-medium text-[#9E7428] dark:text-[#D2AB5D] hover:underline cursor-pointer"
@@ -691,7 +269,6 @@ export const AdvanceLevelView: React.FC<AdvanceLevelViewProps> = ({
           </div>
         </div>
       )}
-
       {/* TAB 3: TAJWEED & WAQF MASTERY REFERENCE */}
       {tab === 'tajweed' && (
         <div className="space-y-6">

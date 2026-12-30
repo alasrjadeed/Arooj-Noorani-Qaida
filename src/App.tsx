@@ -449,6 +449,7 @@ export default function App() {
           display={display}
           isOnline={isOnline}
           onUpdateParental={setParental}
+          onUpdateDisplay={setDisplay}
           onUpdateAdvanceBookmark={handleUpdateAdvanceBookmark}
           onToggleHifzStatus={handleToggleHifzStatus}
           onOpenLesson={handleOpenLesson}

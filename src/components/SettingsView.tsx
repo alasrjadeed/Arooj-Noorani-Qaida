@@ -57,6 +57,7 @@ import {
   stopSpeaking,
   type VoiceAvailability,
 } from '../utils/voiceEngine';
+import { rememberUrduAudioChoice } from '../utils/quranPrefs';
 import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -703,15 +704,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        rememberUrduAudioChoice(preset.urduTranslation);
                         onUpdateDisplay({
                           ...display,
                           englishTranslation: preset.englishTranslation,
                           urduTranslation: preset.urduTranslation,
                           prayerMethod: preset.prayerMethod,
                           asrSchool: preset.asrSchool,
-                        })
-                      }
+                        });
+                      }}
                       className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                         isMatch
                           ? 'border-[#9E7428] dark:border-[#D2AB5D] bg-[#1C1A17] text-[#F5EFE2] dark:bg-[#F5EFE2] dark:text-[#1C1A17]'
@@ -734,12 +736,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </span>
                 <select
                   value={display.urduTranslation ?? DEFAULT_UR_EDITION}
-                  onChange={(e) =>
-                    onUpdateDisplay({
-                      ...display,
-                      urduTranslation: e.target.value as UrduTranslationId,
-                    })
-                  }
+                  onChange={(e) => {
+                    const nextUrdu = e.target.value as UrduTranslationId;
+                    rememberUrduAudioChoice(nextUrdu);
+                    onUpdateDisplay({ ...display, urduTranslation: nextUrdu });
+                  }}
                   className="w-full rounded-lg border border-[#DFD5C2] dark:border-[#322E27] bg-[#F5EFE2] dark:bg-[#141210] px-3 py-2.5 text-sm text-[#1C1A17] dark:text-[#F3EDE0] cursor-pointer"
                 >
                   {URDU_TRANSLATIONS.map((tr) => (
