@@ -1,0 +1,6 @@
+{
+  "name": "Arooj Noorani Qaida",
+  "description": "Interactive Tajweedi Noorani Qaida for children in Arabic, Urdu, and English with no-key voice playback, voice recognition, progress tracking, parental controls, and automatic offline PWA support.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": []
+}

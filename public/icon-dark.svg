@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Arooj Noorani Qaida Dark">
+  <rect fill="#1C1A17" width="512" height="512" rx="108" />
+  <rect stroke="#C99D4A" x="28" y="28" width="456" height="456" rx="88" fill="none" stroke-width="6" stroke-opacity="0.45" />
+  <path fill="#F5EFE2" d="M256 76 C214 114, 126 172, 126 268 L126 424 L386 424 L386 268 C386 172, 298 114, 256 76 Z" />
+  <path stroke="#B68B3A" d="M256 102 C222 135, 148 186, 148 268 L148 402 L364 402 L364 268 C364 186, 290 135, 256 102 Z" fill="none" stroke-width="5" stroke-opacity="0.82" />
+  <line stroke="#C99D4A" x1="108" y1="426" x2="404" y2="426" stroke-width="6" stroke-linecap="round" />
+  <defs>
+    <mask id="c-dark">
+      <rect width="512" height="512" fill="white" />
+      <circle cx="282" cy="264" r="66" fill="black" />
+    </mask>
+  </defs>
+  <circle fill="#1C1A17" cx="246" cy="284" r="78" mask="url(#c-dark)" />
+  <g transform="translate(298, 224)">
+    <rect fill="#9E7428" x="-21" y="-21" width="42" height="42" rx="2" />
+    <rect fill="#9E7428" x="-21" y="-21" width="42" height="42" rx="2" transform="rotate(45)" />
+    <circle fill="#1C1A17" cx="0" cy="0" r="7" />
+  </g>
+</svg>

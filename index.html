@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Arooj Noorani Qaida — Learn Quran in Arabic, Urdu &amp; English</title>
+    <meta
+      name="description"
+      content="Interactive Tajweedi Noorani Qaida for children with free voice playback in Arabic, Urdu, and English, live voice recognition, progress tracking, parental controls, and automatic offline PWA support."
+    />
+    <meta property="og:title" content="Arooj Noorani Qaida" />
+    <meta
+      property="og:description"
+      content="Interactive Tajweedi Noorani Qaida with Arabic, Urdu, and English voice lessons, voice recognition, progress dashboard, parental controls, and offline support."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/pwa-512x512.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Theme & PWA Mobile / Android TV Meta -->
+    <meta name="theme-color" content="#F5EFE2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141210" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Arooj Qaida" />
+
+    <!-- Full Favicon & Sanctuary Arch Icon Set -->
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <!-- Curated Free Display, Body, Arabic, Quran & Urdu Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:ital,wght@0,400;0,700;1,400&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Gulzar&family=Harmattan:wght@400;600;700&family=Lateef:wght@400;600;700&family=Literata:opsz,wght@7..72,400;7..72,500;7..72,600&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Nunito:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Scheherazade+New:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Prevent theme flash on boot -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('arooj_theme');
+          var isDark =
+            saved === 'dark' ||
+            (saved !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F5EFE2] text-[#1C1A17] dark:bg-[#141210] dark:text-[#F3EDE0] antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
