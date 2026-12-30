@@ -18,6 +18,8 @@ KEYSTORE="${KEYSTORE:-$ROOT_DIR/android-apps/debug.keystore}"
 KEYSTORE_PASS="${KEYSTORE_PASS:-android}"
 KEY_PASS="${KEY_PASS:-android}"
 KEY_ALIAS="${KEY_ALIAS:-androiddebugkey}"
+BUNDLETOOL="${BUNDLETOOL:-$WORK_BASE/bundletool-all-1.17.0.jar}"
+BUNDLETOOL_URL="https://github.com/google/bundletool/releases/download/1.17.0/bundletool-all-1.17.0.jar"
 
 if [ ! -f "$PLATFORM_JAR" ]; then
   echo "Missing Android platform jar: $PLATFORM_JAR" >&2
@@ -33,6 +35,11 @@ if [ ! -d "$DIST_DIR" ] || [ ! -f "$DIST_DIR/index.html" ]; then
 fi
 
 mkdir -p "$OUT_DIR" "$WORK_BASE"
+
+if [ ! -f "$BUNDLETOOL" ]; then
+  echo "Downloading bundletool to $BUNDLETOOL"
+  curl -fSL --retry 2 -o "$BUNDLETOOL" "$BUNDLETOOL_URL"
+fi
 
 if [ ! -f "$KEYSTORE" ]; then
   keytool -genkeypair -v \
@@ -54,6 +61,7 @@ build_variant() {
   local IS_TV="$5"          # true | false
   local ICON_SRC="$6"       # path to 512x512 png
   local OUT_APK="$OUT_DIR/arooj-qaida-${EDITION}.apk"
+  local OUT_AAB="$OUT_DIR/arooj-qaida-${EDITION}.aab"
 
   echo "=== Building $EDITION APK ($PKG) ==="
   local W="$WORK_BASE/$EDITION"
@@ -169,7 +177,36 @@ EOF
     --out "$OUT_APK" \
     "$W/aligned.apk"
 
-  ls -lh "$OUT_APK"
+  # 8. Build signed Android App Bundle (AAB) with proto-format resources
+  local AAB_BASE="$W/aab/base"
+  rm -rf "$W/aab" "$W/base-proto.apk" "$W/base.zip"
+  mkdir -p "$AAB_BASE/manifest" "$AAB_BASE/dex"
+  "$AAPT2" link --proto-format \
+    -o "$W/base-proto.apk" \
+    -I "$PLATFORM_JAR" \
+    --manifest "$W/AndroidManifest.xml" \
+    --java "$W/gen" \
+    --custom-package com.arooj.nooraniqaida \
+    --auto-add-overlay \
+    -A "$W/assets" \
+    "$W/res.zip"
+  unzip -q -o "$W/base-proto.apk" 'AndroidManifest.xml' 'resources.pb' 'res/*' 'assets/*' -d "$AAB_BASE"
+  mv "$AAB_BASE/AndroidManifest.xml" "$AAB_BASE/manifest/AndroidManifest.xml"
+  cp "$W/dex/classes.dex" "$AAB_BASE/dex/classes.dex"
+  (cd "$AAB_BASE" && zip -q -r "$W/base.zip" manifest dex res assets resources.pb)
+  java -jar "$BUNDLETOOL" build-bundle \
+    --modules="$W/base.zip" \
+    --output="$OUT_AAB" \
+    --overwrite
+  jarsigner -keystore "$KEYSTORE" \
+    -storepass "$KEYSTORE_PASS" \
+    -keypass "$KEY_PASS" \
+    -sigalg SHA256withRSA \
+    -digestalg SHA-256 \
+    "$OUT_AAB" "$KEY_ALIAS"
+  java -jar "$BUNDLETOOL" validate --bundle="$OUT_AAB"
+
+  ls -lh "$OUT_APK" "$OUT_AAB"
 }
 
 build_variant "phone"  "com.arooj.nooraniqaida.phone"  "Arooj Qaida Phone"  "portrait"  "false" "$ROOT_DIR/public/pwa-512x512.png"
@@ -177,4 +214,4 @@ build_variant "tablet" "com.arooj.nooraniqaida.tablet" "Arooj Qaida Tablet" "sen
 build_variant "tv"     "com.arooj.nooraniqaida.tv"     "Arooj Qaida TV"     "landscape" "true"  "$ROOT_DIR/public/tv-icon-512x512.png"
 
 echo ""
-echo "All 3 Android APKs built successfully in: $OUT_DIR"
+echo "All 3 Android APKs and AABs built successfully in: $OUT_DIR"

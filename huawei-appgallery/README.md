@@ -1,16 +1,17 @@
 # Huawei AppGallery submission pack — Arooj Qaida Phone
 
 Package name: `com.arooj.nooraniqaida.phone` · versionCode `1` · versionName `1.0.0` · minSdk `24` / targetSdk `34`
-APK: `../android-apks/arooj-qaida-phone.apk` (5.2 MB, v2 + v3 signed)
+- **App Bundle (recommended):** `../android-apks/arooj-qaida-phone.aab` (5.1 MB, signed)
+- APK alternative: `../android-apks/arooj-qaida-phone.apk` (5.2 MB, v2 + v3 signed)
 
-## App Signing (Method 2 — own upload key)
+## App Signing (required for AAB; Method 2 — own upload key)
 
 - Upload certificate: `upload_certificate.pem` (safe to upload to HarmonyOS Developer Center).
 - Upload key keystore: `../android-apps/upload-keystore.jks` (alias `upload`, RSA 2048, valid to 2054) — **keep secret, never upload or commit**.
 - Passwords: `../android-apps/.release-signing.env` (chmod 600, gitignored) — needed only to rebuild/sign future updates.
-- Certificate SHA-256: `78D616F0220685B875089CB6947023A5F6030E1DED7F94680E0ED06E844B04E2` (matches all 3 APKs).
-- To rebuild signed APKs later: `set -a; . android-apps/.release-signing.env; set +a; export KEYSTORE="$PWD/$KEYSTORE"; bash android-apps/build-apks.sh`
-- If this is the app's first AppGallery release and you prefer not to manage a key, choose Method 1 instead: upload the APK and let HarmonyOS Developer Center create and manage the signing key (you cannot export that key later).
+- Certificate SHA-256: `78D616F0220685B875089CB6947023A5F6030E1DED7F94680E0ED06E844B04E2` (matches all 3 APKs and AABs).
+- To rebuild signed APKs + AABs later: `set -a; . android-apps/.release-signing.env; set +a; export KEYSTORE="$PWD/$KEYSTORE"; bash android-apps/build-apks.sh` (downloads bundletool automatically if missing).
+- If this is the app's first AppGallery release and you prefer not to manage a key, choose Method 1 instead: let HarmonyOS Developer Center create and manage the signing key, then upload the AAB (you cannot export that key later).
 
 ## Visual assets
 
