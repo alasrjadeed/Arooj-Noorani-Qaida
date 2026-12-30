@@ -6,8 +6,11 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const base = process.env.VITE_BASE_PATH || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  const withBase = (asset: string) => `${normalizedBase}${asset.replace(/^\//, '')}`;
   return {
-    base: process.env.VITE_BASE_PATH || '/',
+    base,
     plugins: [
       react(),
       tailwindcss(),
@@ -27,7 +30,7 @@ export default defineConfig(() => {
           'tv-icon-512x512.png',
         ],
         manifest: {
-          id: '/',
+          id: normalizedBase,
           name: 'Arooj Noorani Qaida',
           short_name: 'Arooj Qaida',
           description:
@@ -36,37 +39,37 @@ export default defineConfig(() => {
           background_color: '#F5EFE2',
           display: 'standalone',
           orientation: 'any',
-          start_url: '/',
-          scope: '/',
+          start_url: normalizedBase,
+          scope: normalizedBase,
           lang: 'en',
           categories: ['education', 'kids', 'books'],
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: withBase('/pwa-192x192.png'),
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: withBase('/pwa-512x512.png'),
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: withBase('/pwa-maskable-512x512.png'),
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
             },
             {
-              src: '/tv-icon-512x512.png',
+              src: withBase('/tv-icon-512x512.png'),
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/icon.svg',
+              src: withBase('/icon.svg'),
               sizes: 'any',
               type: 'image/svg+xml',
               purpose: 'any',
