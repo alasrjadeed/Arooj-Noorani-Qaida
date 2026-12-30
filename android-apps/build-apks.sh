@@ -14,7 +14,10 @@ APKSIGNER="$BUILD_TOOLS/apksigner"
 DIST_DIR="$ROOT_DIR/dist"
 OUT_DIR="$ROOT_DIR/android-apks"
 WORK_BASE="$ROOT_DIR/android-apps/.build"
-KEYSTORE="$ROOT_DIR/android-apps/debug.keystore"
+KEYSTORE="${KEYSTORE:-$ROOT_DIR/android-apps/debug.keystore}"
+KEYSTORE_PASS="${KEYSTORE_PASS:-android}"
+KEY_PASS="${KEY_PASS:-android}"
+KEY_ALIAS="${KEY_ALIAS:-androiddebugkey}"
 
 if [ ! -f "$PLATFORM_JAR" ]; then
   echo "Missing Android platform jar: $PLATFORM_JAR" >&2
@@ -160,9 +163,9 @@ EOF
   # 7. Sign APK
   "$APKSIGNER" sign \
     --ks "$KEYSTORE" \
-    --ks-pass pass:android \
-    --key-pass pass:android \
-    --ks-key-alias androiddebugkey \
+    --ks-pass "pass:$KEYSTORE_PASS" \
+    --key-pass "pass:$KEY_PASS" \
+    --ks-key-alias "$KEY_ALIAS" \
     --out "$OUT_APK" \
     "$W/aligned.apk"
 

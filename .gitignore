@@ -8,4 +8,6 @@ coverage/
 !.env.example
 android-apps/.build/
 android-apps/debug.keystore
+android-apps/*.jks
+android-apps/.release-signing.env
 *.idsig
