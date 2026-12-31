@@ -196,6 +196,94 @@ function buildTtsUrl(text: string, lang: LanguageCode, slow: boolean): string {
   return `/api/tts?${params.toString()}`;
 }
 
+/**
+ * Static hosts (GitHub Pages, Android WebView) have no /api/* backend.
+ * Direct keyless HTTPS audio works there without any server or API key.
+ */
+const DIRECT_QARI_FOLDERS: Record<QariReciterId, string> = {
+  husary: 'Husary_Muallim_128kbps',
+  alafasy: 'Alafasy_128kbps',
+  minshawi: 'Minshawy_Murattal_128kbps',
+  maher: 'MaherAlMuaiqly128kbps',
+  ghamadi: 'Ghamadi_40kbps',
+};
+const CORS_CACHEABLE_HOSTS = new Set([
+  'raw.githubusercontent.com',
+  'everyayah.com',
+  'audio.qurancdn.com',
+  'cdn.mp3quran.net',
+  'd.quranenc.com',
+  'archive.org',
+]);
+
+function buildDirectTtsUrl(text: string, lang: LanguageCode, slow: boolean): string {
+  const url = new URL('https://translate.googleapis.com/translate_tts');
+  url.searchParams.set('ie', 'UTF-8');
+  url.searchParams.set('client', 'tw-ob');
+  url.searchParams.set('tl', lang);
+  if (slow) url.searchParams.set('ttsspeed', '0.24');
+  url.searchParams.set('q', text);
+  return url.toString();
+}
+
+function buildDirectQariUrl(type: string, key: string, reciter: QariReciterId): string | null {
+  if (type === 'letter' && /^[\w.-]+\.mp3$/.test(key)) {
+    return `https://raw.githubusercontent.com/adnan/Arabic-Alphabet/master/sounds/${key}`;
+  }
+  if (type === 'ayah' && /^\d{6}$/.test(key)) {
+    const folder = DIRECT_QARI_FOLDERS[reciter] ?? DIRECT_QARI_FOLDERS.husary;
+    return `https://everyayah.com/data/${folder}/${key}.mp3`;
+  }
+  if (type === 'wbw' && /^\d{3}_\d{3}_\d{3}$/.test(key)) {
+    return `https://audio.qurancdn.com/wbw/${key}.mp3`;
+  }
+  return null;
+}
+
+function directUrlForProxy(url: string): string | null {
+  if (url.startsWith('/api/tts?')) {
+    const p = new URLSearchParams(url.slice(url.indexOf('?')));
+    const lang = (p.get('lang') ?? 'en') as LanguageCode;
+    return buildDirectTtsUrl(p.get('text') ?? '', lang, p.get('slow') === '1');
+  }
+  if (url.startsWith('/api/qari?')) {
+    const p = new URLSearchParams(url.slice(url.indexOf('?')));
+    return buildDirectQariUrl(
+      p.get('type') ?? '',
+      p.get('key') ?? '',
+      (p.get('reciter') ?? 'husary') as QariReciterId
+    );
+  }
+  if (/^https?:\/\//i.test(url)) return url;
+  return null;
+}
+
+function isCorsCacheable(url: string): boolean {
+  if (url.startsWith('/api/')) return true;
+  try {
+    return CORS_CACHEABLE_HOSTS.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+let proxyCheckPromise: Promise<boolean> | null = null;
+export async function hasServerProxy(): Promise<boolean> {
+  if (!proxyCheckPromise) {
+    proxyCheckPromise = (async () => {
+      try {
+        const res = await fetchWithTimeout('/api/health', 2000);
+        if (!res.ok) return false;
+        const data = (await res.json()) as { ok?: boolean };
+        return Boolean(data?.ok);
+      } catch {
+        return false;
+      }
+    })();
+  }
+  return proxyCheckPromise;
+}
+
 const DEFAULT_FEED_TIMEOUT_MS = 6000;
 const QARI_FEED_TIMEOUT_MS = 7500;
 
@@ -213,30 +301,27 @@ export async function fetchWithTimeout(
   }
 }
 
-async function fetchOrReadCachedAudioBlob(
-  url: string,
-  allowNetwork: boolean,
-  timeoutMs = DEFAULT_FEED_TIMEOUT_MS
-): Promise<{ blob: Blob; source: 'cache' | 'live'; timedOut?: boolean } | null> {
-  // Tier 1: Persistent browser Cache Storage (instant offline playback)
-  if (typeof window !== 'undefined' && 'caches' in window) {
-    try {
-      const cache = await caches.open(TTS_CACHE_NAME);
-      const cached = await cache.match(url);
-      if (cached && cached.ok) {
-        const blob = await cached.blob();
-        if (blob.size > 128) {
-          return { blob, source: 'cache' };
-        }
-      }
-    } catch {
-      // ignore cache read failures
+async function readCachedAudioBlob(
+  url: string
+): Promise<{ blob: Blob; source: 'cache' } | null> {
+  if (typeof window === 'undefined' || !('caches' in window)) return null;
+  try {
+    const cache = await caches.open(TTS_CACHE_NAME);
+    const cached = await cache.match(url);
+    if (cached && cached.ok) {
+      const blob = await cached.blob();
+      if (blob.size > 128) return { blob, source: 'cache' };
     }
+  } catch {
+    // ignore cache read failures
   }
+  return null;
+}
 
-  if (!allowNetwork) return null;
-
-  // Tier 2: Key-free server proxy /api/tts or /api/qari with strict timeout
+async function fetchAndCacheAudioBlob(
+  url: string,
+  timeoutMs = DEFAULT_FEED_TIMEOUT_MS
+): Promise<{ blob: Blob; source: 'live' } | null> {
   try {
     const res = await fetchWithTimeout(url, timeoutMs);
     if (!res.ok) return null;
@@ -255,11 +340,21 @@ async function fetchOrReadCachedAudioBlob(
         // ignore storage quota errors
       }
     }
-
     return { blob, source: 'live' };
   } catch {
     return null;
   }
+}
+
+async function fetchOrReadCachedAudioBlob(
+  url: string,
+  allowNetwork: boolean,
+  timeoutMs = DEFAULT_FEED_TIMEOUT_MS
+): Promise<{ blob: Blob; source: 'cache' | 'live'; timedOut?: boolean } | null> {
+  const cached = await readCachedAudioBlob(url);
+  if (cached) return cached;
+  if (!allowNetwork || !isCorsCacheable(url)) return null;
+  return fetchAndCacheAudioBlob(url, timeoutMs);
 }
 
 function playBlobWithNaturalSpeed(
@@ -321,6 +416,116 @@ function playBlobWithNaturalSpeed(
 
     audio.play().catch(() => finish(false));
   });
+}
+
+function playDirectAudioUrl(
+  url: string,
+  rate: number,
+  token: number,
+  options?: { onStart?: () => void; onEnd?: () => void }
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (token !== activePlaybackToken) {
+      resolve(false);
+      return;
+    }
+
+    const audio = new Audio(url);
+    audio.setAttribute('referrerpolicy', 'no-referrer');
+    activeAudioEl = audio;
+    const clampedRate = Math.max(0.88, Math.min(1.12, rate));
+    audio.playbackRate = clampedRate;
+    const anyAudio = audio as HTMLAudioElement & {
+      preservesPitch?: boolean;
+      mozPreservesPitch?: boolean;
+      webkitPreservesPitch?: boolean;
+    };
+    anyAudio.preservesPitch = true;
+    anyAudio.mozPreservesPitch = true;
+    anyAudio.webkitPreservesPitch = true;
+
+    let done = false;
+    let safetyTimer = 0;
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      if (safetyTimer) window.clearTimeout(safetyTimer);
+      if (activeAudioEl === audio) activeAudioEl = null;
+      options?.onEnd?.();
+      resolve(ok);
+    };
+
+    safetyTimer = window.setTimeout(() => finish(false), 30000);
+    audio.onplay = () => {
+      if (safetyTimer) window.clearTimeout(safetyTimer);
+      options?.onStart?.();
+    };
+    audio.onended = () => finish(true);
+    audio.onerror = () => finish(false);
+    audio.play().catch(() => finish(false));
+  });
+}
+
+/**
+ * Plays a sound on both local dev (server proxy) and static GitHub Pages / WebView
+ * (direct keyless HTTPS audio). CORS-enabled sources are cached for offline reuse;
+ * non-CORS audio (e.g. Google Translate TTS) still plays directly via <audio>.
+ */
+async function resolveAndPlayAudio(
+  proxyUrl: string,
+  rate: number,
+  token: number,
+  options?: { onStart?: () => void; onEnd?: () => void },
+  allowNetwork = true,
+  timeoutMs = DEFAULT_FEED_TIMEOUT_MS
+): Promise<{ ok: boolean; fromCache: boolean }> {
+  const directUrl = directUrlForProxy(proxyUrl);
+  const proxyAvailable = proxyUrl.startsWith('/api/') && (await hasServerProxy());
+  const candidates = proxyAvailable
+    ? Array.from(new Set([proxyUrl, ...(directUrl ? [directUrl] : [])]))
+    : directUrl
+      ? [directUrl]
+      : [];
+
+  for (const url of candidates) {
+    if (token !== activePlaybackToken) return { ok: false, fromCache: false };
+    const cached = await readCachedAudioBlob(url);
+    if (cached) {
+      const played = await playBlobWithNaturalSpeed(cached.blob, rate, token, options);
+      if (played) return { ok: true, fromCache: true };
+    }
+    if (!allowNetwork) continue;
+    if (isCorsCacheable(url)) {
+      const fetched = await fetchAndCacheAudioBlob(url, timeoutMs);
+      if (fetched) {
+        const played = await playBlobWithNaturalSpeed(fetched.blob, rate, token, options);
+        if (played) return { ok: true, fromCache: false };
+      }
+    }
+    // Direct <audio> playback works even when CORS blocks fetch (Google TTS)
+    const played = await playDirectAudioUrl(url, rate, token, options);
+    if (played) return { ok: true, fromCache: false };
+  }
+  return { ok: false, fromCache: false };
+}
+
+/** Natural voice preview for Settings (works on dev proxy and static GitHub Pages). */
+export async function playTtsPreview(
+  text: string,
+  lang: string,
+  options?: { onEnd?: () => void }
+): Promise<boolean> {
+  stopSpeaking();
+  const token = activePlaybackToken;
+  const result = await resolveAndPlayAudio(
+    buildTtsUrl(text, lang as LanguageCode, false),
+    1.0,
+    token,
+    options,
+    true,
+    6500
+  );
+  return result.ok;
 }
 
 async function waitForVoices(maxMs = 600): Promise<SpeechSynthesisVoice[]> {
@@ -429,28 +634,24 @@ export async function speakText(
   const url = buildTtsUrl(text, lang, slow);
 
   const allowNetwork = !options?.offlineOnly && (typeof navigator === 'undefined' || navigator.onLine);
-  const fetched = await fetchOrReadCachedAudioBlob(url, allowNetwork);
+  const result = await resolveAndPlayAudio(url, audioRate, token, options, allowNetwork);
 
   if (token !== activePlaybackToken) {
     return { ok: false, source: 'error' };
   }
 
-  if (fetched) {
-    const played = await playBlobWithNaturalSpeed(fetched.blob, audioRate, token, options);
-    if (played) {
-      return {
-        ok: true,
-        source: fetched.source,
-        message:
-          fetched.source === 'cache'
-            ? slow
-              ? 'Playing gentle teacher voice (offline)'
-              : 'Playing natural cached voice'
-            : slow
-            ? 'Playing gentle teacher voice (saved offline)'
-            : 'Playing natural human voice (saved offline)',
-      };
-    }
+  if (result.ok) {
+    return {
+      ok: true,
+      source: result.fromCache ? 'cache' : 'live',
+      message: result.fromCache
+        ? slow
+          ? 'Playing gentle teacher voice (offline)'
+          : 'Playing natural cached voice'
+        : slow
+          ? 'Playing gentle teacher voice (natural voice)'
+          : 'Playing natural human voice',
+    };
   }
 
   // Tier 3: Device SpeechSynthesis fallback
@@ -483,14 +684,10 @@ async function playQariUrls(
   let started = false;
   for (let i = 0; i < urls.length; i++) {
     if (token !== activePlaybackToken) return { ok: false, fromCache: anyFromCache };
-    const fetched = await fetchOrReadCachedAudioBlob(urls[i], allowNetwork, QARI_FEED_TIMEOUT_MS);
-    if (!fetched) return { ok: false, fromCache: anyFromCache };
-    if (fetched.source === 'cache') anyFromCache = true;
-
     // Real human studio recordings stay natural & warm (never slowed into robotic artifacts)
     const humanRate = rate <= 0.85 ? 0.94 : Math.max(0.94, Math.min(1.08, rate));
-    const played = await playBlobWithNaturalSpeed(
-      fetched.blob,
+    const played = await resolveAndPlayAudio(
+      urls[i],
       humanRate,
       token,
       {
@@ -500,9 +697,12 @@ async function playQariUrls(
             options?.onStart?.();
           }
         },
-      }
+      },
+      allowNetwork,
+      QARI_FEED_TIMEOUT_MS
     );
-    if (!played) return { ok: false, fromCache: anyFromCache };
+    if (!played.ok) return { ok: false, fromCache: anyFromCache };
+    if (played.fromCache) anyFromCache = true;
     if (i < urls.length - 1) {
       await new Promise((r) => window.setTimeout(r, 140));
     }
@@ -655,7 +855,10 @@ export async function preloadQariUrlsOffline(
   let consecutiveFailures = 0;
   let abortedEarly = false;
 
-  for (const url of urls) {
+  const useProxy = await hasServerProxy();
+  for (const rawUrl of urls) {
+    const url = !useProxy && rawUrl.startsWith('/api/') ? (directUrlForProxy(rawUrl) ?? '') : rawUrl;
+    if (!url || !isCorsCacheable(url)) continue;
     const res = await fetchOrReadCachedAudioBlob(url, true, QARI_FEED_TIMEOUT_MS);
     if (res) {
       cached += 1;
@@ -702,7 +905,10 @@ export async function preloadLessonVoices(
   let done = 0;
   let cached = 0;
   let consecutiveFailures = 0;
-  for (const url of urls) {
+  const useProxy = await hasServerProxy();
+  for (const rawUrl of urls) {
+    const url = !useProxy && rawUrl.startsWith('/api/') ? (directUrlForProxy(rawUrl) ?? '') : rawUrl;
+    if (!url || !isCorsCacheable(url)) continue;
     const res = await fetchOrReadCachedAudioBlob(url, true, DEFAULT_FEED_TIMEOUT_MS);
     if (res) {
       cached += 1;

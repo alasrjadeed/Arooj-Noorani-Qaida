@@ -1,6 +1,6 @@
 import { DEFAULT_EN_EDITION, DEFAULT_UR_EDITION } from '../data/islamicSettings';
 import type { CachedSurahData } from '../types';
-import { fetchWithTimeout } from './voiceEngine';
+import { fetchWithTimeout, hasServerProxy } from './voiceEngine';
 
 const SURAH_WORDS_CACHE_NAME = 'arooj-surah-words-v1';
 const SURAH_INDEX_KEY = 'arooj_cached_surahs_index_v1';
@@ -126,6 +126,144 @@ async function readAnyCachedSurahEdition(surahNumber: number): Promise<CachedSur
   return null;
 }
 
+interface DirectEditionPayload {
+  number: number;
+  name: string;
+  englishName: string;
+  englishNameTranslation: string;
+  revelationType: string;
+  numberOfAyahs: number;
+  ayahs: Array<{ number: number; numberInSurah: number; text: string }>;
+}
+
+/**
+ * Static GitHub Pages / Android WebView have no /api/surah backend.
+ * Fetch the same key-free alquran.cloud + quran.com feeds directly so word-by-word
+ * Arabic, Urdu, and English remain available online, then cache offline normally.
+ */
+async function fetchDirectSurahData(
+  surahNumber: number,
+  enEdition: string,
+  urEdition: string,
+  extraEdition: string
+): Promise<CachedSurahData> {
+  const editionsList = extraEdition
+    ? `quran-uthmani,${enEdition},${urEdition},${extraEdition}`
+    : `quran-uthmani,${enEdition},${urEdition}`;
+  const alquranUrl = `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/${editionsList}`;
+  const quranComUrl = `https://api.quran.com/api/v4/verses/by_chapter/${surahNumber}?words=true&word_fields=text_uthmani,transliteration&per_page=300`;
+
+  const [editionsResult, wbwResult] = await Promise.allSettled([
+    fetchWithTimeout(alquranUrl, SURAH_FEED_TIMEOUT_MS).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }),
+    fetchWithTimeout(quranComUrl, 5500).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }),
+  ]);
+
+  if (editionsResult.status !== 'fulfilled') {
+    throw editionsResult.reason;
+  }
+  const data = editionsResult.value?.data as DirectEditionPayload[] | undefined;
+  if (!Array.isArray(data) || data.length < 3) {
+    throw new Error('Incomplete Surah data received.');
+  }
+  const [arEd, enEd, urEd, extraEd] = data;
+
+  const wbwByAyah = new Map<
+    number,
+    Array<{
+      id: string;
+      position: number;
+      textUthmani: string;
+      transliteration?: string;
+      translationEn?: string;
+      audioKey?: string;
+    }>
+  >();
+  let hasWordByWord = false;
+  if (wbwResult.status === 'fulfilled') {
+    const verses = wbwResult.value?.verses as
+      | Array<{
+          verse_number: number;
+          words?: Array<{
+            position: number;
+            char_type_name?: string;
+            text_uthmani?: string;
+            transliteration?: { text?: string | null };
+            translation?: { text?: string | null };
+            audio_url?: string | null;
+          }>;
+        }>
+      | undefined;
+    if (Array.isArray(verses)) {
+      for (const verse of verses) {
+        const mapped = (verse.words ?? [])
+          .filter((w) => w.char_type_name === 'word' && w.text_uthmani)
+          .map((w) => {
+            const match =
+              typeof w.audio_url === 'string'
+                ? /^wbw\/(\d{3}_\d{3}_\d{3})\.mp3$/.exec(w.audio_url)
+                : null;
+            return {
+              id: `${surahNumber}:${verse.verse_number}:${w.position}`,
+              position: w.position,
+              textUthmani: w.text_uthmani ?? '',
+              transliteration: w.transliteration?.text ?? undefined,
+              translationEn: w.translation?.text ?? undefined,
+              audioKey: match ? match[1] : undefined,
+            };
+          });
+        if (mapped.length > 0) {
+          wbwByAyah.set(verse.verse_number, mapped);
+          hasWordByWord = true;
+        }
+      }
+    }
+  }
+
+  const ayahs = arEd.ayahs.map((ayah, idx) => {
+    const cleanAr = ayah.text.replace(/^\uFEFF/, '').trim();
+    const wbwWords = wbwByAyah.get(ayah.numberInSurah);
+    const fallbackWords = cleanAr
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((token, wi) => ({
+        id: `${surahNumber}:${ayah.numberInSurah}:${wi + 1}`,
+        position: wi + 1,
+        textUthmani: token,
+      }));
+    return {
+      numberInSurah: ayah.numberInSurah,
+      globalNumber: ayah.number,
+      textAr: cleanAr,
+      textEn: (enEd.ayahs[idx]?.text ?? '').trim(),
+      textUr: (urEd.ayahs[idx]?.text ?? '').trim(),
+      textExtra: extraEd ? (extraEd.ayahs[idx]?.text ?? '').trim() : undefined,
+      words: wbwWords && wbwWords.length > 0 ? wbwWords : fallbackWords,
+    };
+  });
+
+  return {
+    number: arEd.number,
+    nameAr: arEd.name,
+    englishName: arEd.englishName,
+    englishNameTranslation: arEd.englishNameTranslation,
+    revelationType: arEd.revelationType,
+    numberOfAyahs: arEd.numberOfAyahs,
+    hasWordByWord,
+    enEdition,
+    urEdition,
+    extraEdition: extraEdition || undefined,
+    cachedAt: Date.now(),
+    source: hasWordByWord ? 'alquran.cloud + quran.com' : 'alquran.cloud',
+    ayahs,
+  };
+}
+
 export async function loadSurahOfflineFirst(
   surahNumber: number,
   options?: SurahEditionOptions
@@ -157,32 +295,39 @@ export async function loadSurahOfflineFirst(
     };
   }
 
-  // Tier 2: Key-free server feed with strict timeout so slow Wi-Fi never hangs
-  const url = buildSurahUrl(
-    surahNumber,
-    options?.enEdition,
-    options?.urEdition,
-    options?.extraEdition
-  );
+  // Tier 2: Key-free direct feeds (static Pages/WebView) or dev server proxy
+  const enEdition = options?.enEdition || DEFAULT_EN_EDITION;
+  const urEdition = options?.urEdition || DEFAULT_UR_EDITION;
+  const extraEdition = options?.extraEdition || '';
+  const url = buildSurahUrl(surahNumber, enEdition, urEdition, extraEdition);
   try {
-    const res = await fetchWithTimeout(url, SURAH_FEED_TIMEOUT_MS);
-    if (!res.ok) {
-      const anyEdition = await readAnyCachedSurahEdition(surahNumber);
-      if (anyEdition) {
-        return { ok: true, data: anyEdition, source: 'cache' };
+    const useProxy = await hasServerProxy();
+    let data: CachedSurahData;
+    let cacheResponse: Response;
+
+    if (useProxy) {
+      const res = await fetchWithTimeout(url, SURAH_FEED_TIMEOUT_MS);
+      if (!res.ok) {
+        const anyEdition = await readAnyCachedSurahEdition(surahNumber);
+        if (anyEdition) return { ok: true, data: anyEdition, source: 'cache' };
+        return {
+          ok: false,
+          timedOut: res.status === 504,
+          error:
+            res.status === 504
+              ? 'Connection timed out on slow Wi-Fi. Previously opened Surahs remain readable offline.'
+              : 'Surah words feed is temporarily unavailable. Previously opened Surahs stay readable offline.',
+        };
       }
-      return {
-        ok: false,
-        timedOut: res.status === 504,
-        error:
-          res.status === 504
-            ? 'Connection timed out on slow Wi-Fi. Previously opened Surahs remain readable offline.'
-            : 'Surah words feed is temporarily unavailable. Previously opened Surahs stay readable offline.',
-      };
+      cacheResponse = res.clone();
+      data = (await res.json()) as CachedSurahData;
+    } else {
+      data = await fetchDirectSurahData(surahNumber, enEdition, urEdition, extraEdition);
+      cacheResponse = new Response(JSON.stringify(data), {
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
-    const clone = res.clone();
-    const data = (await res.json()) as CachedSurahData;
     if (!data || !Array.isArray(data.ayahs) || data.ayahs.length === 0) {
       return { ok: false, error: 'Received incomplete Surah data.' };
     }
@@ -190,7 +335,7 @@ export async function loadSurahOfflineFirst(
     if (typeof window !== 'undefined' && 'caches' in window) {
       try {
         const cache = await window.caches.open(SURAH_WORDS_CACHE_NAME);
-        await cache.put(url, clone);
+        await cache.put(url, cacheResponse);
       } catch {
         // storage quota full
       }

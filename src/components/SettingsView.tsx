@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -49,8 +49,8 @@ import type {
 } from '../types';
 import { ARABIC_FONT_OPTIONS, UI_FONT_OPTIONS, URDU_FONT_OPTIONS } from '../utils/fonts';
 import {
-  fetchWithTimeout,
   getVoiceAvailability,
+  playTtsPreview,
   preloadLessonVoices,
   speakQariById,
   speakText,
@@ -89,8 +89,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [testingWorld, setTestingWorld] = useState(false);
   const [worldTestMsg, setWorldTestMsg] = useState('');
   const [copiedEdition, setCopiedEdition] = useState<DeviceEdition | null>(null);
-  const worldAudioRef = useRef<HTMLAudioElement | null>(null);
-  const worldObjUrlRef = useRef<string | null>(null);
   const [preloadState, setPreloadState] = useState<{
     active: boolean;
     done: number;
@@ -98,29 +96,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     msg: string;
   }>({ active: false, done: 0, total: 0, msg: '' });
 
-  const stopWorldPreview = () => {
-    if (worldAudioRef.current) {
-      try {
-        worldAudioRef.current.pause();
-        worldAudioRef.current.src = '';
-      } catch {
-        // ignore
-      }
-      worldAudioRef.current = null;
-    }
-    if (worldObjUrlRef.current) {
-      try {
-        URL.revokeObjectURL(worldObjUrlRef.current);
-      } catch {
-        // ignore
-      }
-      worldObjUrlRef.current = null;
-    }
-  };
+  const stopWorldPreview = () => stopSpeaking();
 
   useEffect(() => {
     return () => {
-      stopWorldPreview();
       stopSpeaking();
     };
   }, []);
@@ -143,25 +122,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setTestingWorld(true);
     setWorldTestMsg(`Loading ${opt.name} natural greeting...`);
     try {
-      const url = `/api/tts?lang=${encodeURIComponent(opt.id)}&text=${encodeURIComponent(opt.greetingText)}`;
-      const res = await fetchWithTimeout(url, 6500);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      const objUrl = URL.createObjectURL(blob);
-      const audio = new Audio(objUrl);
-      worldAudioRef.current = audio;
-      worldObjUrlRef.current = objUrl;
-      audio.onended = () => {
-        stopWorldPreview();
-        setTestingWorld(false);
-        setWorldTestMsg(`${opt.name} (${opt.nativeName}) voice played & cached.`);
-      };
-      audio.onerror = () => {
-        stopWorldPreview();
-        setTestingWorld(false);
-        setWorldTestMsg(`Could not play ${opt.name} audio on this device.`);
-      };
-      await audio.play();
+      const ok = await playTtsPreview(opt.greetingText, opt.id, {
+        onEnd: () => setTestingWorld(false),
+      });
+      setTestingWorld(false);
+      setWorldTestMsg(
+        ok
+          ? `${opt.name} (${opt.nativeName}) natural voice played.`
+          : `${opt.name} voice preview is temporarily unavailable.`
+      );
     } catch {
       stopWorldPreview();
       setTestingWorld(false);
