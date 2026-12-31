@@ -107,7 +107,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'translations', label: 'Translations & Prayer', hint: 'School of thought, Quran text & Asr', Icon: BookOpen },
     { id: 'languages', label: 'World Languages', hint: 'Extra mother-tongue translations', Icon: Languages },
     { id: 'devices', label: 'Device Editions', hint: 'Web, Android Phone, Tablet & TV', Icon: Monitor },
-    { id: 'about', label: 'About & Icons', hint: 'Brand story, PDF book & icon set', Icon: Info },
+    { id: 'about', label: 'About', hint: 'Brand story & PDF book', Icon: Info },
   ];
   const activeCategory = CATEGORIES.find((c) => c.id === section) ?? CATEGORIES[0];
   const [voices, setVoices] = useState<VoiceAvailability>(() => getVoiceAvailability());
@@ -1079,48 +1079,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </p>
               </div>
             </div>
-          </div>
-
-          {/* Full Icon Set Preview */}
-          <div className="rounded-2xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-6 sm:p-8 space-y-6">
-            <div>
-              <h3 className="font-display text-xl font-semibold text-[#1C1A17] dark:text-[#F3EDE0]">
-                Logo, Favicon &amp; Full App Icon Set
-              </h3>
-              <p className="mt-1 text-xs text-[#5C5449] dark:text-[#B8AF9E]">
-                Live across browser tabs (icon.svg, favicon.ico, PNG favicons), Home header, Settings → About, iOS Apple Touch Icon, and installable mobile/desktop/Android TV launchers.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-              {[
-                { label: 'Light Parchment', src: '/icon-light.svg', meta: 'icon-light.svg' },
-                { label: 'Dark Charcoal', src: '/icon-dark.svg', meta: 'icon-dark.svg' },
-                { label: 'PWA 192×192', src: '/pwa-192x192.png', meta: '192×192 any' },
-                { label: 'PWA 512×512', src: '/pwa-512x512.png', meta: '512×512 any' },
-                { label: 'Maskable Icon', src: '/pwa-maskable-512x512.png', meta: 'Safe zone' },
-                { label: 'Apple & TV', src: '/apple-touch-icon.png', meta: '180×180 iOS' },
-              ].map((icon) => (
-                <div
-                  key={icon.meta}
-                  className="rounded-xl border border-[#ECE4D3] dark:border-[#2A2620] bg-[#F5EFE2]/60 dark:bg-[#141210] p-4 flex flex-col items-center text-center gap-2.5"
-                >
-                  <img
-                    src={icon.src}
-                    alt={`${icon.label} icon`}
-                    className="h-16 w-16 rounded-xl object-contain"
-                  />
-                  <div>
-                    <p className="text-xs font-medium text-[#1C1A17] dark:text-[#F3EDE0]">{icon.label}</p>
-                    <p className="text-[11px] text-[#5C5449] dark:text-[#B8AF9E]">{icon.meta}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <p className="text-xs text-[#5C5449] dark:text-[#B8AF9E]">
-              Active favicon files served from root: <code className="text-[#1C1A17] dark:text-[#F3EDE0]">/icon.svg</code>, <code className="text-[#1C1A17] dark:text-[#F3EDE0]">/favicon.ico</code>, <code className="text-[#1C1A17] dark:text-[#F3EDE0]">/favicon-32x32.png</code>, <code className="text-[#1C1A17] dark:text-[#F3EDE0]">/favicon-16x16.png</code>, and <code className="text-[#1C1A17] dark:text-[#F3EDE0]">/tv-icon-512x512.png</code>.
-            </p>
           </div>
         </div>
       )}
