@@ -5,13 +5,17 @@ import {
   BookOpen,
   Download,
   Globe,
+  Info,
+  Languages,
   Monitor,
   Moon,
+  Palette,
   ShieldCheck,
   Smartphone,
   Sun,
   Tablet,
   Tv,
+  Type,
   Volume2,
   Wifi,
   WifiOff,
@@ -82,7 +86,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isOnline,
   onOpenPdfBook,
 }) => {
-  const [section, setSection] = useState<'preferences' | 'about'>('preferences');
+  type SettingsCategory =
+    | 'appearance'
+    | 'voice'
+    | 'fonts'
+    | 'translations'
+    | 'languages'
+    | 'devices'
+    | 'about';
+  const [section, setSection] = useState<SettingsCategory>('appearance');
+  const CATEGORIES: Array<{
+    id: SettingsCategory;
+    label: string;
+    hint: string;
+    Icon: typeof Sun;
+  }> = [
+    { id: 'appearance', label: 'Theme & Display', hint: 'Light, dark, Tajweedi colors & script size', Icon: Palette },
+    { id: 'voice', label: 'Voice & Offline', hint: 'Qari reciters, speech speed & caching', Icon: Volume2 },
+    { id: 'fonts', label: 'Reading Fonts', hint: 'Arabic, Urdu & UI typography', Icon: Type },
+    { id: 'translations', label: 'Translations & Prayer', hint: 'School of thought, Quran text & Asr', Icon: BookOpen },
+    { id: 'languages', label: 'World Languages', hint: 'Extra mother-tongue translations', Icon: Languages },
+    { id: 'devices', label: 'Device Editions', hint: 'Web, Android Phone, Tablet & TV', Icon: Monitor },
+    { id: 'about', label: 'About & Icons', hint: 'Brand story, PDF book & icon set', Icon: Info },
+  ];
+  const activeCategory = CATEGORIES.find((c) => c.id === section) ?? CATEGORIES[0];
   const [voices, setVoices] = useState<VoiceAvailability>(() => getVoiceAvailability());
   const [testingLang, setTestingLang] = useState<LanguageCode | null>(null);
   const [voiceTestStatus, setVoiceTestStatus] = useState('');
@@ -208,34 +235,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#ECE4D3] dark:bg-[#26231E] self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setSection('preferences')}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-              section === 'preferences'
-                ? 'bg-[#FBF8F1] dark:bg-[#1C1A17] text-[#1C1A17] dark:text-[#F3EDE0]'
-                : 'text-[#5C5449] dark:text-[#B8AF9E]'
-            }`}
-          >
-            Preferences
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('about')}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
-              section === 'about'
-                ? 'bg-[#FBF8F1] dark:bg-[#1C1A17] text-[#1C1A17] dark:text-[#F3EDE0]'
-                : 'text-[#5C5449] dark:text-[#B8AF9E]'
-            }`}
-          >
-            About
-          </button>
-        </div>
+        <nav
+          aria-label="Settings categories"
+          className="flex gap-2 overflow-x-auto pb-2 -mb-2 w-full sm:w-auto snap-x"
+        >
+          {CATEGORIES.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={(e) => {
+                setSection(id);
+                e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+              }}
+              aria-current={section === id ? 'page' : undefined}
+              className={`snap-start shrink-0 inline-flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                section === id
+                  ? 'border-[#9E7428] bg-[#1C1A17] text-[#F5EFE2] dark:bg-[#F5EFE2] dark:text-[#1C1A17]'
+                  : 'border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] text-[#5C5449] dark:text-[#B8AF9E] hover:bg-[#ECE4D3] dark:hover:bg-[#26231E]'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
       </div>
 
-      {section === 'preferences' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="flex items-center gap-2 text-xs text-[#9E7428] dark:text-[#D2AB5D]">
+        <activeCategory.Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="font-semibold">{activeCategory.label}</span>
+        <span className="text-[#5C5449] dark:text-[#B8AF9E]">· {activeCategory.hint}</span>
+      </div>
+
+      {section === 'appearance' && (
+        <>
           {/* Appearance & Theme */}
           <div className="rounded-xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-6 space-y-5">
             <div>
@@ -332,7 +365,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </label>
             </div>
           </div>
+        </>
+      )}
 
+      {section === 'voice' && (
+        <>
           {/* Voice Engines & Offline PWA */}
           <div className="rounded-xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-6 space-y-5">
             <div className="flex items-center justify-between gap-3">
@@ -506,7 +543,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <PWAInstallButton />
             </div>
           </div>
+        </>
+      )}
 
+      {section === 'fonts' && (
+        <>
           {/* Free Reading Fonts Picker (Arabic, Urdu & English/UI) */}
           <div className="lg:col-span-2 rounded-xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-6 space-y-6">
             <div>
@@ -641,7 +682,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
           </div>
+        </>
+      )}
 
+      {section === 'translations' && (
+        <>
           {/* School of Thought, Manual Quran Translations, Prayer Method & Asr School */}
           <div className="lg:col-span-2 rounded-xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-6 space-y-6">
             <div>
@@ -831,7 +876,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               . Applies immediately in Surahs &amp; Advance Quran Sanctuary.
             </div>
           </div>
+        </>
+      )}
 
+      {section === 'languages' && (
+        <>
           {/* World Languages for Muslim Children Worldwide */}
           <div className="lg:col-span-2 rounded-xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -891,7 +940,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <p className="text-xs font-medium text-[#1F6B54] dark:text-[#57B593]">{worldTestMsg}</p>
             )}
           </div>
+        </>
+      )}
 
+      {section === 'devices' && (
+        <>
           {/* Separate Device Editions: Web, Android Phone, Android Tablet & Android TV */}
           <div className="lg:col-span-2 rounded-xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-6 space-y-5">
             <div>
@@ -978,8 +1031,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </span>
             </div>
           </div>
-        </div>
-      ) : (
+        </>
+      )}
+
+      {section === 'about' && (
         /* About Page featuring live theme-switching sanctuary arch logo & full icon set */
         <div className="space-y-8">
           <div className="rounded-2xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-8 flex flex-col md:flex-row items-center gap-8">
