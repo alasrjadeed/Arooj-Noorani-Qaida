@@ -27,6 +27,7 @@ export interface UiCopy {
   appShortName: string;
   nav: {
     home: string;
+    quran: string;
     surahs: string;
     advance: string;
     progress: string;
@@ -123,6 +124,7 @@ export const UI_COPY: Record<LanguageCode, UiCopy> = {
     appShortName: 'Arooj Qaida',
     nav: {
       home: 'Lessons',
+      quran: 'Full Quran',
       surahs: 'Surahs',
       advance: 'Advance',
       progress: 'Progress',
@@ -223,6 +225,7 @@ export const UI_COPY: Record<LanguageCode, UiCopy> = {
     appShortName: 'عروج القاعدة',
     nav: {
       home: 'الدروس',
+      quran: 'القرآن الكامل',
       surahs: 'السور',
       advance: 'المتقدم',
       progress: 'التقدم',
@@ -324,6 +327,7 @@ export const UI_COPY: Record<LanguageCode, UiCopy> = {
     appShortName: 'عروج قاعدہ',
     nav: {
       home: 'اسباق',
+      quran: 'مکمل قرآن',
       surahs: 'سورتیں',
       advance: 'اعلیٰ سطح',
       progress: 'پیش رفت',

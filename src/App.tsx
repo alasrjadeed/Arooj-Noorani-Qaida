@@ -4,6 +4,7 @@ import {
   BarChart3,
   BookOpen,
   BookOpenText,
+  Headphones,
   Lock,
   Monitor,
   Moon,
@@ -18,6 +19,7 @@ import {
 import { AdvanceLevelView } from './components/AdvanceLevelView';
 import { BookCoverHomeView } from './components/BookCoverHomeView';
 import { BrandLogo } from './components/BrandLogo';
+import { FullQuranView } from './components/FullQuranView';
 import { HomeView } from './components/HomeView';
 import { LessonView } from './components/LessonView';
 import { ParentalControlsView } from './components/ParentalControlsView';
@@ -378,6 +380,7 @@ export default function App() {
     Icon: typeof BookOpen;
   }[] = [
     { id: 'home', label: copy.nav.home, Icon: BookOpen },
+    { id: 'quran', label: copy.nav.quran, Icon: Headphones },
     { id: 'surahs', label: copy.nav.surahs, Icon: BookOpenText },
     { id: 'advance', label: copy.nav.advance, locked: !advanceStatus.isUnlocked, Icon: Award },
     { id: 'progress', label: copy.nav.progress, Icon: BarChart3 },
@@ -416,6 +419,11 @@ export default function App() {
             setView('advance');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          onOpenQuran={() => {
+            setView('quran');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onReloadFromBackup={handleReloadFromBackup}
         />
       )}
 
@@ -430,6 +438,18 @@ export default function App() {
           onNavigateLesson={(id) => handleOpenLesson(id)}
           onUpdateResumePoint={handleUpdateResumePoint}
           onRecordPractice={handleRecordPractice}
+        />
+      )}
+
+      {view === 'quran' && (
+        <FullQuranView
+          display={display}
+          parental={parental}
+          isOnline={isOnline}
+          initialSurahNumber={activeProfile.lastAdvanceSurah ?? 1}
+          initialAyahNumber={activeProfile.lastAdvanceAyah ?? 1}
+          onUpdateDisplay={setDisplay}
+          onUpdateAdvanceBookmark={handleUpdateAdvanceBookmark}
         />
       )}
 

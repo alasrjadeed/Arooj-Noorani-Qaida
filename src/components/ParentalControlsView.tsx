@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Download, Lock, RotateCcw, ShieldCheck, Unlock, Upload } from 'lucide-react';
+import { Lock, RotateCcw, ShieldCheck, Unlock } from 'lucide-react';
 import { QAIDA_LESSONS } from '../data/qaidaLessons';
 import type { ChildProfile, LanguageCode, ParentalSettings } from '../types';
-import { exportAllData, importAllData } from '../utils/storage';
+import { BackupActions } from './BackupActions';
 
 interface ParentalControlsViewProps {
   profile: ChildProfile;
@@ -25,7 +25,6 @@ export const ParentalControlsView: React.FC<ParentalControlsViewProps> = ({
   const [newPin, setNewPin] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
-  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,35 +53,6 @@ export const ParentalControlsView: React.FC<ParentalControlsViewProps> = ({
       ? parental.lockedLessonIds.filter((id) => id !== lessonId)
       : [...parental.lockedLessonIds, lessonId];
     onUpdateParental({ ...parental, lockedLessonIds: next });
-  };
-
-  const handleExport = () => {
-    const data = exportAllData();
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `arooj-noorani-qaida-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setStatusMsg('Backup JSON downloaded to your device.');
-  };
-
-  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = importAllData(String(reader.result ?? ''));
-      if (res.ok) {
-        onReloadFromBackup();
-        setStatusMsg('Backup restored successfully.');
-      } else {
-        setStatusMsg(res.error ?? 'Failed to restore backup.');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
   };
 
   if (!unlocked) {
@@ -411,24 +381,9 @@ export const ParentalControlsView: React.FC<ParentalControlsViewProps> = ({
             Export progress JSON to transfer between tablets or restore anytime.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleExport}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DFD5C2] dark:border-[#322E27] px-3.5 py-2 text-xs font-medium text-[#1C1A17] dark:text-[#F3EDE0] cursor-pointer"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Export JSON</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DFD5C2] dark:border-[#322E27] px-3.5 py-2 text-xs font-medium text-[#1C1A17] dark:text-[#F3EDE0] cursor-pointer"
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Import JSON</span>
-          </button>
-          <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={handleImportFile} />
+        <div className="flex flex-col sm:items-end gap-3 shrink-0">
+          <BackupActions onReloadFromBackup={onReloadFromBackup} />
+          <div className="flex flex-wrap items-center gap-2">
           {!confirmReset ? (
             <button
               type="button"
@@ -451,6 +406,7 @@ export const ParentalControlsView: React.FC<ParentalControlsViewProps> = ({
               Confirm Reset
             </button>
           )}
+          </div>
         </div>
       </div>
     </div>

@@ -6,6 +6,7 @@ import {
   BookOpen,
   BookOpenText,
   Globe,
+  Headphones,
   Lock,
   Moon,
   Settings,
@@ -197,6 +198,7 @@ export const BookCoverHomeView: React.FC<BookCoverHomeViewProps> = ({
             {(
               [
                 { id: 'home', label: copy.nav.home, Icon: BookOpen, locked: false },
+                { id: 'quran', label: copy.nav.quran, Icon: Headphones, locked: false },
                 { id: 'surahs', label: copy.nav.surahs, Icon: BookOpenText, locked: false },
                 {
                   id: 'advance',

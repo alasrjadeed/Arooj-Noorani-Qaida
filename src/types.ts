@@ -196,6 +196,7 @@ export type AppView =
   | 'cover'
   | 'home'
   | 'lesson'
+  | 'quran'
   | 'surahs'
   | 'advance'
   | 'progress'

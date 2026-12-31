@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Award, BookOpen, Lock, Plus, Volume2 } from 'lucide-react';
+import { ArrowRight, Award, BookOpen, Database, Headphones, Lock, Plus, Volume2 } from 'lucide-react';
 import { QAIDA_LESSONS, TOTAL_QAIDA_TILES } from '../data/qaidaLessons';
 import type { ChildProfile, LanguageCode, ParentalSettings } from '../types';
 import { getAdvanceUnlockStatus } from '../utils/advanceUnlock';
 import { AVATAR_COLORS, getResumeTarget, getTodayKey } from '../utils/storage';
 import { speakQariById, speakText } from '../utils/voiceEngine';
+import { BackupActions } from './BackupActions';
 import { PWAInstallButton } from './PWAInstallButton';
 import { UI_COPY, getUiFontClass, isRtlLanguage } from '../data/uiTranslations';
 
@@ -18,6 +19,8 @@ interface HomeViewProps {
   onOpenLesson: (lessonId: number, tileId?: string) => void;
   onOpenPdfBook: () => void;
   onOpenAdvance?: () => void;
+  onOpenQuran: () => void;
+  onReloadFromBackup: () => void;
 }
 
 type LessonFilter = 'all' | 'foundations' | 'vowels' | 'joining' | 'rules';
@@ -32,6 +35,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenLesson,
   onOpenPdfBook,
   onOpenAdvance,
+  onOpenQuran,
+  onReloadFromBackup,
 }) => {
   const [filter, setFilter] = useState<LessonFilter>('all');
   const [previewLang, setPreviewLang] = useState<LanguageCode | null>(null);
@@ -342,6 +347,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
+      {/* Standalone Full Quran Audio & Read — directly accessible from Home */}
+      <section className="rounded-2xl border border-[#9E7428]/40 dark:border-[#D2AB5D]/40 bg-gradient-to-br from-[#FBF8F1] to-[#ECE4D3]/70 dark:from-[#1C1A17] dark:to-[#26231E] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="h-11 w-11 rounded-xl bg-[#1F6B54]/15 text-[#1F6B54] dark:text-[#57B593] flex items-center justify-center shrink-0">
+            <Headphones className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <h2 className={`${headingFontClass} text-lg font-semibold text-[#1C1A17] dark:text-[#F3EDE0]`}>
+              Full Quran Audio &amp; Read
+            </h2>
+            <p className="text-xs text-[#5C5449] dark:text-[#B8AF9E] max-w-2xl">
+              Read and listen to all 114 Surahs with 6 Qari voices, spoken translations, 40+ languages, and word-by-word offline recitation.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenQuran}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1C1A17] text-[#F5EFE2] dark:bg-[#F5EFE2] dark:text-[#1C1A17] px-4 py-2.5 text-xs font-medium whitespace-nowrap shrink-0 hover:bg-[#332E27] dark:hover:bg-[#E4DAC6] cursor-pointer"
+        >
+          <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Open Full Quran</span>
+        </button>
+      </section>
+
       {/* Advance Level auto-unlock milestone banner */}
       {onOpenAdvance && (
         <section className="rounded-2xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -401,6 +431,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </button>
         </section>
       )}
+
+      {/* Data Backup & Reset with Export / Import JSON + icons */}
+      <section className="rounded-2xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="h-10 w-10 rounded-xl bg-[#ECE4D3] dark:bg-[#26231E] text-[#9E7428] dark:text-[#D2AB5D] flex items-center justify-center shrink-0">
+            <Database className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <h2 className={`${headingFontClass} text-lg font-semibold text-[#1C1A17] dark:text-[#F3EDE0]`}>
+              Data Backup &amp; Reset ({profile.name})
+            </h2>
+            <p className="text-xs text-[#5C5449] dark:text-[#B8AF9E]">
+              Export progress JSON to transfer between tablets or restore anytime.
+            </p>
+          </div>
+        </div>
+        <BackupActions compact onReloadFromBackup={onReloadFromBackup} />
+      </section>
 
       {/* Curriculum section */}
       <section className="space-y-6">
