@@ -18,6 +18,8 @@ W="$WORK_BASE/universal"
 
 PACKAGE="${PACKAGE:-com.arooj.nooraniqaida.phone}"
 APP_NAME="Arooj Noorani Qaida"
+VERSION_CODE="${VERSION_CODE:-2}"
+VERSION_NAME="${VERSION_NAME:-1.0.0}"
 OUT_APK="$OUT_DIR/arooj-qaida.apk"
 OUT_AAB="$OUT_DIR/arooj-qaida.aab"
 
@@ -86,8 +88,8 @@ cat > "$W/AndroidManifest.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="$PACKAGE"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="$VERSION_CODE"
+    android:versionName="$VERSION_NAME">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
