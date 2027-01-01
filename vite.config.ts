@@ -182,6 +182,10 @@ export default defineConfig(() => {
         '@': path.resolve(import.meta.dirname, '.'),
       },
     },
+    build: {
+      // Keep output compatible with older tablet Chrome/WebView (no ?. / ?? / replaceAll).
+      target: ['es2015', 'chrome64', 'safari12'],
+    },
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},

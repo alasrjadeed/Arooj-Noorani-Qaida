@@ -344,8 +344,8 @@ export function buildVerseAudioUrl(
   }
   if (voice.verseUrlTemplate) {
     return voice.verseUrlTemplate
-      .replaceAll('{surah}', String(surahNumber).padStart(3, '0'))
-      .replaceAll('{ayah}', String(numberInSurah).padStart(3, '0'));
+      .replace(/\{surah\}/g, String(surahNumber).padStart(3, '0'))
+      .replace(/\{ayah\}/g, String(numberInSurah).padStart(3, '0'));
   }
   return '';
 }
