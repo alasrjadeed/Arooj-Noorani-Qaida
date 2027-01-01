@@ -73,6 +73,11 @@ public class MainActivity extends Activity {
                     if (path == null || path.isEmpty() || "/".equals(path)) {
                         path = "/index.html";
                     }
+                    // Safety net: if a GitHub Pages build (base /Arooj-Noorani-Qaida/)
+                    // was ever bundled, map its prefixed URLs to the APK asset root.
+                    if (path.startsWith("/Arooj-Noorani-Qaida/")) {
+                        path = path.substring("/Arooj-Noorani-Qaida".length());
+                    }
                     String assetPath = "www" + path;
                     try {
                         InputStream is = assets.open(assetPath);

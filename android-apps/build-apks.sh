@@ -38,8 +38,24 @@ if [ ! -x "$AAPT2" ] || [ ! -x "$D8" ] || [ ! -x "$ZIPALIGN" ] || [ ! -x "$APKSI
   echo "Missing Android build-tools in $BUILD_TOOLS" >&2
   exit 1
 fi
-if [ ! -d "$DIST_DIR" ] || [ ! -f "$DIST_DIR/index.html" ]; then
-  echo "Web build not found in $DIST_DIR. Run 'npm run build' first." >&2
+if [ ! -d "$ROOT_DIR/node_modules" ]; then
+  echo "node_modules not found in $ROOT_DIR. Run 'npm install --legacy-peer-deps' first." >&2
+  exit 1
+fi
+
+# The APK serves its bundled web app from https://appassets.androidplatform.net/
+# (root of assets/www). Always build with base '/' so index.html, CSS, JS,
+# manifest and service worker all use root-relative URLs. A Pages build with
+# VITE_BASE_PATH=/Arooj-Noorani-Qaida/ would 404 every asset and show a blank screen.
+echo "=== Building root-based web bundle for APK/AAB ==="
+(cd "$ROOT_DIR" && VITE_BASE_PATH=/ npm run build)
+
+if [ ! -f "$DIST_DIR/index.html" ]; then
+  echo "Web build failed: $DIST_DIR/index.html missing." >&2
+  exit 1
+fi
+if grep -q '/Arooj-Noorani-Qaida/assets/' "$DIST_DIR/index.html"; then
+  echo "Refusing to package a GitHub Pages base-path build into the APK." >&2
   exit 1
 fi
 
