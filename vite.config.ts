@@ -37,7 +37,9 @@ export default defineConfig(() => {
             'Learn Quranic Arabic, Urdu, and English step by step with Tajweedi Noorani Qaida, free voice playback, voice recognition, and offline support.',
           theme_color: '#1C1A17',
           background_color: '#F5EFE2',
-          display: 'standalone',
+          // 'browser' keeps offline PWA support but prevents Chrome < Android 9
+          // from minting a WebAPK with dex 039 that crashes on old tablets.
+          display: 'browser',
           orientation: 'any',
           start_url: normalizedBase,
           scope: normalizedBase,
