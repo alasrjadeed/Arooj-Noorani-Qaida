@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   Download,
+  Headphones,
+  List,
   MoreVertical,
   Pause,
   Play,
@@ -99,6 +101,7 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
   const [initialPrefs] = useState(loadQuranPrefs);
   const [surahs, setSurahs] = useState<SurahMeta[]>([]);
   const [surahSearch, setSurahSearch] = useState('');
+  const [showSurahSidebar, setShowSurahSidebar] = useState(true);
   const [selectedSurahNum, setSelectedSurahNum] = useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem(LAST_SURAH_KEY));
@@ -255,6 +258,7 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
     setIsPlaying(false);
     shouldPlayRef.current = false;
     isTransitioningRef.current = false;
+    singleAyahRef.current = false;
     repeatDoneRef.current = 0;
     setRepeatDone(0);
     audioRef.current?.pause();
@@ -284,14 +288,24 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
         onUpdateAdvanceBookmark(data.meta.number, data.ayahs[startIdx].numberInSurah);
       })
       .catch(() => {
-        if (active) {
-          setBundle(null);
-          setError(
-            offlineOnlyAudio
-              ? 'This Surah is not cached offline yet. Turn off Strict Offline while online to cache it.'
-              : 'Could not load this Surah right now. Connect to the internet and try again.'
-          );
+        if (!active) return;
+        // During continuous playback, skip a Surah that is not cached / unavailable
+        // instead of stopping the whole recitation.
+        if (
+          pendingAutoPlayRef.current &&
+          continueAllSurahsRef.current &&
+          selectedSurahNumRef.current < 114
+        ) {
+          setSelectedSurahNum((prev) => Math.min(114, prev + 1));
+          return;
         }
+        pendingAutoPlayRef.current = false;
+        setBundle(null);
+        setError(
+          offlineOnlyAudio
+            ? 'This Surah is not cached offline yet. Turn off Strict Offline while online to cache it.'
+            : 'Could not load this Surah right now. Connect to the internet and try again.'
+        );
       })
       .finally(() => {
         if (active) setLoadingBundle(false);
@@ -524,6 +538,14 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
     startTrack(clamped, activeTracksRef.current[0], false);
   };
 
+  const advanceToNextSurah = useCallback(() => {
+    if (selectedSurahNumRef.current >= 114) return false;
+    pendingAutoPlayRef.current = true;
+    singleAyahRef.current = false;
+    setSelectedSurahNum((prev) => Math.min(114, prev + 1));
+    return true;
+  }, []);
+
   const handleEnded = useCallback(() => {
     const curBundle = bundleRef.current;
     if (!curBundle) return;
@@ -538,34 +560,30 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
     repeatDoneRef.current = 0;
     setRepeatDone(0);
 
+    const keepGoing = (autoAdvanceRef.current || continueAllSurahsRef.current) && !singleAyahRef.current;
     const next = getNextStep(
       curBundle,
       activeAyahIdxRef.current,
       activeTrackRef.current,
       activeTracksRef.current,
-      autoAdvanceRef.current && !singleAyahRef.current
+      keepGoing
     );
     if (next) {
       startTrack(next.idx, next.track, false);
       return;
     }
-    if (singleAyahRef.current || !autoAdvanceRef.current) {
+    if (singleAyahRef.current || !keepGoing) {
       singleAyahRef.current = false;
       shouldPlayRef.current = false;
       isTransitioningRef.current = false;
       setIsPlaying(false);
       return;
     }
-    if (continueAllSurahsRef.current && selectedSurahNumRef.current < 114) {
-      pendingAutoPlayRef.current = true;
-      singleAyahRef.current = false;
-      setSelectedSurahNum((prev) => Math.min(114, prev + 1));
-      return;
-    }
+    if (continueAllSurahsRef.current && advanceToNextSurah()) return;
     shouldPlayRef.current = false;
     isTransitioningRef.current = false;
     setIsPlaying(false);
-  }, [getNextStep, startTrack]);
+  }, [advanceToNextSurah, getNextStep, startTrack]);
 
   const handleAudioError = useCallback(() => {
     const curBundle = bundleRef.current;
@@ -588,13 +606,14 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
       }
     }
 
+    const keepGoing = (autoAdvanceRef.current || continueAllSurahsRef.current) && !singleAyahRef.current;
     const next = shouldPlayRef.current
       ? getNextStep(
           curBundle,
           activeAyahIdxRef.current,
           curTrack,
           activeTracksRef.current,
-          autoAdvanceRef.current && !singleAyahRef.current
+          keepGoing
         )
       : null;
 
@@ -603,11 +622,15 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
       startTrack(next.idx, next.track, false);
       return;
     }
+    if (shouldPlayRef.current && keepGoing && continueAllSurahsRef.current && advanceToNextSurah()) {
+      setAudioError(`Skipped unavailable audio for Ayah ${curAyah.numberInSurah}; moving to next Surah.`);
+      return;
+    }
     setAudioError(`Could not load ${voiceLabel(curTrack)} audio for Ayah ${curAyah.numberInSurah}.`);
     shouldPlayRef.current = false;
     isTransitioningRef.current = false;
     setIsPlaying(false);
-  }, [getNextStep, startTrack]);
+  }, [advanceToNextSurah, getNextStep, startTrack]);
 
   const restartFromFirstTrack = (nextTracks: string[]) => {
     repeatDoneRef.current = 0;
@@ -675,6 +698,35 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
     restartFromFirstTrack(buildPlaybackTracks(arabicVoiceId, spoken?.id ?? '', Boolean(spoken)));
   };
 
+  // Selecting a Surah collapses the sidebar so the full player and all
+  // voice / translation / Qari / continuous controls take the whole screen.
+  const selectSurah = (number: number) => {
+    if (number < 1 || number > 114) return;
+    pendingAutoPlayRef.current = shouldPlayRef.current;
+    singleAyahRef.current = false;
+    setSelectedSurahNum(number);
+    setShowSurahSidebar(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const stepSurah = (delta: number) => {
+    selectSurah(selectedSurahNumRef.current + delta);
+  };
+
+  const handleStartFullQuran = () => {
+    setAutoAdvance(true);
+    setContinueAllSurahs(true);
+    autoAdvanceRef.current = true;
+    continueAllSurahsRef.current = true;
+    singleAyahRef.current = false;
+    shouldPlayRef.current = true;
+    if (!bundleRef.current) {
+      pendingAutoPlayRef.current = true;
+      return;
+    }
+    startTrack(0, activeTracksRef.current[0], false);
+  };
+
   const filteredSurahs = useMemo(() => {
     const q = surahSearch.trim().toLowerCase();
     if (!q) return surahs;
@@ -727,8 +779,9 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Sidebar: 114 Surahs */}
+      <div className={`grid grid-cols-1 gap-5 ${showSurahSidebar ? 'lg:grid-cols-12' : ''}`}>
+        {/* Left Sidebar: 114 Surahs (hidden after picking a Surah) */}
+        {showSurahSidebar && (
         <aside className="lg:col-span-4 rounded-2xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] p-4 flex flex-col gap-3 max-h-[560px] lg:max-h-[760px]">
           <div className="relative">
             <Search
@@ -757,7 +810,7 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
                   <button
                     key={s.number}
                     type="button"
-                    onClick={() => setSelectedSurahNum(s.number)}
+                    onClick={() => selectSurah(s.number)}
                     className={`w-full rounded-lg border px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                       active
                         ? 'border-[#9E7428] dark:border-[#D2AB5D] bg-[#1C1A17] text-[#F5EFE2] dark:bg-[#F5EFE2] dark:text-[#1C1A17]'
@@ -784,9 +837,10 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
             )}
           </div>
         </aside>
+        )}
 
-        {/* Right Panel: Full Settings + Player + Ayahs */}
-        <section className="lg:col-span-8 rounded-2xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] overflow-hidden">
+        {/* Full-width Player: Settings + Qari / Voice / Translation + Ayahs */}
+        <section className={`${showSurahSidebar ? 'lg:col-span-8' : 'lg:col-span-12'} rounded-2xl border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] overflow-hidden`}>
           <div className="p-4 sm:p-5 border-b border-[#ECE4D3] dark:border-[#2A2620] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -800,6 +854,47 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
                     {bundle.meta.numberOfAyahs} ayahs
                   </p>
                 )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowSurahSidebar((v) => !v)}
+                  aria-label={showSurahSidebar ? 'Hide Surah list' : 'Show Surah list'}
+                  className={`${chipClass} inline-flex items-center gap-1.5 text-[#1C1A17] dark:text-[#F3EDE0] ${
+                    showSurahSidebar ? 'border-[#9E7428] dark:border-[#D2AB5D]' : ''
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{showSurahSidebar ? 'Hide Surahs' : 'Surah List'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepSurah(-1)}
+                  disabled={selectedSurahNum <= 1}
+                  aria-label="Previous Surah"
+                  title="Previous Surah"
+                  className="rounded-lg border border-[#DFD5C2] dark:border-[#322E27] p-1.5 text-[#1C1A17] dark:text-[#F3EDE0] disabled:opacity-40 cursor-pointer"
+                >
+                  <SkipBack className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepSurah(1)}
+                  disabled={selectedSurahNum >= 114}
+                  aria-label="Next Surah"
+                  title="Next Surah"
+                  className="rounded-lg border border-[#DFD5C2] dark:border-[#322E27] p-1.5 text-[#1C1A17] dark:text-[#F3EDE0] disabled:opacity-40 cursor-pointer"
+                >
+                  <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartFullQuran}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#9E7428] text-[#F5EFE2] px-3 py-1.5 text-[11px] font-semibold hover:bg-[#875F1D] cursor-pointer whitespace-nowrap"
+                >
+                  <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Listen Full Quran 1–114</span>
+                </button>
               </div>
               {bundle && (
                 <span dir="rtl" className="font-quran text-xl text-[#1C1A17] dark:text-[#F3EDE0]" style={{ fontFamily: arabicFontCss }}>
@@ -1037,7 +1132,10 @@ export const QuranAudioPlayer: React.FC<QuranAudioPlayerProps> = ({
                 <input
                   type="checkbox"
                   checked={continueAllSurahs}
-                  onChange={(e) => setContinueAllSurahs(e.target.checked)}
+                  onChange={(e) => {
+                    setContinueAllSurahs(e.target.checked);
+                    if (e.target.checked) setAutoAdvance(true);
+                  }}
                   className="accent-[#9E7428]"
                 />
                 <span className="inline-flex items-center gap-1">

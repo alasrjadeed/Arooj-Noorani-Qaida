@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   BarChart3,
   BookOpen,
   BookOpenText,
   Headphones,
+  Home,
   Lock,
   Monitor,
   Moon,
@@ -81,7 +83,34 @@ export default function App() {
   const activeEdition = useDeviceEdition(display.deviceEdition ?? 'auto');
   useTvDpadNav(activeEdition === 'tv');
 
-  const [view, setView] = useState<AppView>('cover');
+  const [view, setViewState] = useState<AppView>('cover');
+  const [viewHistory, setViewHistory] = useState<AppView[]>([]);
+
+  const goToView = (next: AppView) => {
+    if (next === view) return;
+    setViewHistory((history) => [...history.slice(-19), view]);
+    setViewState(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      window.history.pushState({ aroojView: next }, '');
+    } catch {
+      // ignore in sandboxed webviews
+    }
+  };
+
+  const goBack = () => {
+    const prev = viewHistory[viewHistory.length - 1];
+    setViewHistory((history) => history.slice(0, -1));
+    setViewState(prev ?? 'cover');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Android hardware / browser Back follows the in-app view history
+  useEffect(() => {
+    const onPopState = () => goBack();
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [viewHistory]);
   const [activeLessonId, setActiveLessonId] = useState<number>(1);
   const [resumeTileId, setResumeTileId] = useState<string | undefined>(undefined);
   const [showPdf, setShowPdf] = useState(false);
@@ -164,7 +193,7 @@ export default function App() {
     if (parental.lockedLessonIds.includes(lessonId)) return;
     setActiveLessonId(lessonId);
     setResumeTileId(tileId);
-    setView('lesson');
+    goToView('lesson');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -388,6 +417,32 @@ export default function App() {
     { id: 'settings', label: copy.nav.settings, Icon: Settings },
   ];
 
+  // Persistent Back + Home controls visible on every page in every edition
+  const backHomeControls = view === 'cover' ? null : (
+    <div className="flex items-center gap-1.5 shrink-0" role="group" aria-label="Back and Home">
+      <button
+        type="button"
+        onClick={goBack}
+        aria-label="Back"
+        title="Back"
+        className="inline-flex items-center gap-1 rounded-lg border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] px-2.5 py-2 text-xs font-medium text-[#1C1A17] dark:text-[#F3EDE0] hover:border-[#9E7428] cursor-pointer"
+      >
+        <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="hidden sm:inline">Back</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => goToView('cover')}
+        aria-label="Home"
+        title="Home"
+        className="inline-flex items-center gap-1 rounded-lg border border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] px-2.5 py-2 text-xs font-medium text-[#1C1A17] dark:text-[#F3EDE0] hover:border-[#9E7428] cursor-pointer"
+      >
+        <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="hidden sm:inline">Home</span>
+      </button>
+    </div>
+  );
+
   const mainContent = (
     <>
       {timeLimitReached && (
@@ -416,11 +471,11 @@ export default function App() {
           onOpenLesson={handleOpenLesson}
           onOpenPdfBook={() => setShowPdf(true)}
           onOpenAdvance={() => {
-            setView('advance');
+            goToView('advance');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onOpenQuran={() => {
-            setView('quran');
+            goToView('quran');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onReloadFromBackup={handleReloadFromBackup}
@@ -434,7 +489,7 @@ export default function App() {
           parental={parental}
           display={display}
           initialTileId={resumeTileId}
-          onBack={() => setView('home')}
+          onBack={() => goToView('home')}
           onNavigateLesson={(id) => handleOpenLesson(id)}
           onUpdateResumePoint={handleUpdateResumePoint}
           onRecordPractice={handleRecordPractice}
@@ -473,7 +528,7 @@ export default function App() {
           onUpdateAdvanceBookmark={handleUpdateAdvanceBookmark}
           onToggleHifzStatus={handleToggleHifzStatus}
           onOpenLesson={handleOpenLesson}
-          onOpenParents={() => setView('parents')}
+          onOpenParents={() => goToView('parents')}
         />
       )}
 
@@ -563,17 +618,17 @@ export default function App() {
             onToggleTheme={toggleQuickTheme}
             onSelectProfile={setActiveProfileId}
             onNavigate={(target) => {
-              setView(target);
+              goToView(target);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onEnterLessons={() => {
-              setView('home');
+              goToView('home');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onContinueResume={handleOpenLesson}
             onOpenPdfBook={() => setShowPdf(true)}
             onOpenAdvance={() => {
-              setView('advance');
+              goToView('advance');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />
@@ -582,9 +637,10 @@ export default function App() {
         <div className="flex flex-1 min-h-screen">
           <aside className={`no-print w-56 shrink-0 sticky top-0 h-screen border-r border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1C1A17] flex flex-col justify-between p-4 ${uiFontClass}`}>
             <div className="space-y-6">
+              {backHomeControls}
               <button
                 type="button"
-                onClick={() => setView('cover')}
+                onClick={() => goToView('cover')}
                 className="flex items-center gap-2.5 text-left cursor-pointer"
               >
                 <BrandLogo size={36} variant="auto" />
@@ -603,7 +659,7 @@ export default function App() {
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setView(id)}
+                      onClick={() => goToView(id)}
                       className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-3 text-sm font-medium cursor-pointer transition-colors ${
                         active
                           ? 'bg-[#1C1A17] text-[#F5EFE2] dark:bg-[#F5EFE2] dark:text-[#1C1A17]'
@@ -653,7 +709,7 @@ export default function App() {
             <div className="px-4 h-14 flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => setView('cover')}
+                onClick={() => goToView('cover')}
                 className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <BrandLogo size={30} variant="auto" />
@@ -668,10 +724,11 @@ export default function App() {
               </button>
 
               <div className="flex items-center gap-1.5">
+                {backHomeControls}
                 {cycleLanguageButton(true)}
                 <button
                   type="button"
-                  onClick={() => setView('parents')}
+                  onClick={() => goToView('parents')}
                   aria-label={copy.nav.parents}
                   className={`rounded-lg border px-2 py-2 cursor-pointer ${
                     view === 'parents'
@@ -710,7 +767,7 @@ export default function App() {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setView(id)}
+                    onClick={() => goToView(id)}
                     className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium cursor-pointer transition-colors ${
                       active
                         ? 'text-[#9E7428] dark:text-[#D2AB5D]'
@@ -737,9 +794,10 @@ export default function App() {
         <>
           <header className="no-print sticky top-0 z-40 border-b border-[#DFD5C2] dark:border-[#322E27] bg-[#FBF8F1] dark:bg-[#1A1713] px-8 py-4">
             <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-6">
+              {backHomeControls}
               <button
                 type="button"
-                onClick={() => setView('cover')}
+                onClick={() => goToView('cover')}
                 className="inline-flex items-center gap-3 cursor-pointer"
               >
                 <BrandLogo size={46} variant="auto" />
@@ -760,7 +818,7 @@ export default function App() {
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setView(id)}
+                      onClick={() => goToView(id)}
                       className={`inline-flex items-center gap-2 rounded-xl border px-5 py-3 text-base font-semibold cursor-pointer transition-colors ${
                         active
                           ? 'border-[#9E7428] bg-[#1C1A17] text-[#F5EFE2] dark:bg-[#F5EFE2] dark:text-[#1C1A17]'
@@ -803,9 +861,10 @@ export default function App() {
         <>
           <header className={`no-print sticky top-0 z-40 border-b border-[#DFD5C2] dark:border-[#322E27] bg-[#F5EFE2]/95 dark:bg-[#141210]/95 backdrop-blur-sm ${uiFontClass}`}>
             <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-6">
+              {backHomeControls}
               <button
                 type="button"
-                onClick={() => setView('cover')}
+                onClick={() => goToView('cover')}
                 className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <BrandLogo size={34} variant="auto" />
@@ -821,7 +880,7 @@ export default function App() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setView(item.id)}
+                      onClick={() => goToView(item.id)}
                       className={`inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 cursor-pointer border-b-2 transition-colors ${
                         active
                           ? 'border-[#9E7428] dark:border-[#D2AB5D] text-[#1C1A17] dark:text-[#F3EDE0]'
@@ -862,7 +921,7 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setView(item.id)}
+                    onClick={() => goToView(item.id)}
                     className={`inline-flex items-center gap-1 py-2.5 px-2.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
                       active
                         ? 'border-[#9E7428] dark:border-[#D2AB5D] text-[#1C1A17] dark:text-[#F3EDE0]'
@@ -900,7 +959,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setView('settings')}
+                  onClick={() => goToView('settings')}
                   className="hover:text-[#1C1A17] dark:hover:text-[#F3EDE0] cursor-pointer"
                 >
                   {copy.nav.aboutIcons}
